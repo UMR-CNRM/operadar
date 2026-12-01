@@ -16,6 +16,8 @@ Examples (from plot_tools/):
   python plot_cross_section.py ../operadarFiles/AROME/dpolvar_Arome_ICE3_Cband_20250831_1800.nc
   python plot_cross_section.py FILE --points 2.3 45.2 2.8 45.9 --vars Zh Zdr Kdp Rhohv --contents
   python plot_cross_section.py FILE --y 60 --hmax 12 --isotherms 0 -10 -20 -40
+  python plot_cross_section.py FILE --points 4.2 49.9 3.1 46.1 --vars Zh Zh_att Ah \\
+         --bounds Zh -35 25 5 --bounds Zh_att -35 25 5 --bounds Ah 0 10 1     (W band, EarthCARE-like track)
 """
 import argparse
 import os
@@ -43,6 +45,9 @@ def parse_args():
     p.add_argument('--contents', action='store_true', help='also plot the hydrometeor contents')
     p.add_argument('--hmax', type=float, default=15., help='top of the section (km)')
     p.add_argument('--isotherms', nargs='+', type=float, default=[0., -20., -40.], help='isotherms (degC)')
+    p.add_argument('--bounds', nargs=4, action='append', default=[], metavar=('VAR', 'MIN', 'MAX', 'STEP'),
+                   help='colour bounds of a variable (repeatable), e.g. --bounds Zh -35 25 5 for a W-band '
+                        'cloud radar; the locator map uses those of Zh')
     p.add_argument('--time', type=int, default=0, help='time index (files with a time dimension)')
     p.add_argument('--out', default='IMG/sections/', help='output folder (default IMG/sections/)')
     p.add_argument('--dpi', type=int, default=130)
@@ -108,10 +113,18 @@ def draw_isotherms(ax, dist2, alt2, T, levels):
     ax.clabel(cs, fmt='%g°C', fontsize=7)
 
 
-def locator_map(ax, ds, ii, jj):
+def colour_bounds(args, v):
+    """(min, max, step) of the colour scale of v: --bounds if given, else the defaults of var_info."""
+    for name, lo, hi, step in args.bounds:
+        if name == v:
+            return float(lo), float(hi), float(step)
+    return var_info(v)['bounds']
+
+
+def locator_map(ax, ds, ii, jj, args):
     x, y = horizontal_km(ds)
     zmax = column_max(ds.Zh, vertical_dim(ds))
-    lo, hi, step = var_info('Zh')['bounds']
+    lo, hi, step = colour_bounds(args, 'Zh')
     norm = BoundaryNorm(np.arange(lo, hi + step / 2, step), RADAR_CMAP.N, extend='both')
     ax.pcolormesh(x, y, zmax, cmap=RADAR_CMAP, norm=norm, shading='auto')
     ax.plot(x[ii], y[jj], 'k-', lw=1.5)
@@ -145,10 +158,10 @@ def main():
     n = len(radar_vars)
     fig = plt.figure(figsize=(13, 2.6 * n + 0.8))
     gs = fig.add_gridspec(n, 2, width_ratios=[1, 3.2], wspace=0.15)
-    locator_map(fig.add_subplot(gs[0:min(2, n), 0]), ds, ii, jj)
+    locator_map(fig.add_subplot(gs[0:min(2, n), 0]), ds, ii, jj, args)
     for k, v in enumerate(radar_vars):
         ax = fig.add_subplot(gs[k, 1])
-        lo, hi, step = var_info(v)['bounds']
+        lo, hi, step = colour_bounds(args, v)
         norm = BoundaryNorm(np.arange(lo, hi + step / 2, step), RADAR_CMAP.N, extend='both')
         im = ax.pcolormesh(dist2, alt2, vertical_slice(ds, ds[v], ii, jj), cmap=RADAR_CMAP, norm=norm,
                            shading='nearest')
