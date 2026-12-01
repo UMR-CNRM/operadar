@@ -132,6 +132,36 @@ value of the configuration file.
 
 The sensitivity options (`sensitivity_threshold`, `Zmin_1km`) are only set in the configuration file.
 
+# <a name="memory-disk"></a>Memory and disk space
+
+**Memory.** operadar keeps the 3D fields of the whole (sub)domain in memory. It needs about
+**1.6 GB + 56 kB per column of 90 levels** (AROME, ICE3, 6 hydrometeors; the same in C and W band, with or without
+attenuation; measured in December 2026):
+
+| Domain (AROME franmg, 1.3 km) | Columns | Memory |
+|---|---|---|
+| `test_AROME_Cband.py` subdomain `[2.0,4.0,45.0,46.5]` | 130 x 119 | 2.5 GB |
+| `test_AROME_Wband_EarthCARE.py` subdomain `[0.2,4.5,46.0,50.0]` | 246 x 345 | 6.4 GB |
+| whole domain (`subDomain = None`) | 1440 x 1536 | about 105-125 GB |
+
+Before reading the 3D fields, operadar compares this estimate with the memory available (including the memory limit
+of a SLURM job). If the domain does not fit, it **stops with a message** giving the size of a subdomain that fits;
+it warns when the estimate is above 80 % of the available memory. Without this check, the system would kill
+operadar: it stops with no message (or just `Killed`) and writes no output file. If the estimate is wrong for your
+configuration, run anyway with `export OPERADAR_SKIP_MEMORY_CHECK=1`.
+
+What to do when the domain is too large: set `subDomain` in the configuration file (e.g. the area of a radar or
+of a satellite track), or run on a machine or an HPC node with more memory (`free -g` gives the memory of the
+machine).
+
+**Disk space.** An output file takes about 20 bytes per grid point (150 MB for the EarthCARE example above, about
+4 GB for the whole franmg domain). operadar warns before writing if the output folder has less free space, and if
+the writing fails (disk full, quota, permissions) it removes the incomplete file and says what to check
+(`df -h`, quota, `output_filePath`).
+
+**An output file that already exists is not computed again** (message `File exists at`): delete it, or change
+`output_filePath`, to run the same file and configuration again.
+
 # <a name="2gofurther"></a>To go further
 - `radar_band` and `read_tables`: the lookup tables are read for one radar band. As long as the band stays the
   same, pass `read_tables` and `tables_content` returned by the previous call. To change the band, set

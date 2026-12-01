@@ -7,6 +7,8 @@ import xarray as xr
 import pandas as pd
 from pathlib import Path
 
+from operadar.utils.resources import check_disk_space, disk_full_message
+
 
 
 def save_netcdf(X:np.ndarray,
@@ -92,12 +94,17 @@ def save_netcdf(X:np.ndarray,
         for var in ds.data_vars
     }
 
-    ds.to_netcdf(
-        outfile.with_suffix(".nc"),
-        engine="netcdf4",
-        format="NETCDF4",
-        encoding=encoding,
-    )
+    check_disk_space(output_dir=outfile.parent, n_points=int(np.prod(temperature.shape)))
+    try:
+        ds.to_netcdf(
+            outfile.with_suffix(".nc"),
+            engine="netcdf4",
+            format="NETCDF4",
+            encoding=encoding,
+        )
+    except OSError as error:  # disk full, quota exceeded, no write permission
+        outfile.with_suffix(".nc").unlink(missing_ok=True)  # an incomplete file would be skipped by the next run
+        raise SystemExit(disk_full_message(error, outfile.with_suffix(".nc")))
     ds.close() ; del ds
     print("Model and dpol variables saved at :",outfile.with_suffix('.nc'))
 
