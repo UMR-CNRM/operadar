@@ -127,6 +127,28 @@ If `python3 --version` gives another version (e.g. 3.14 on recent Linux distribu
   configuration). Generate them, or ask for them (see the [Home](https://github.com/UMR-CNRM/operadar/wiki) page).
 - **Dependency conflicts**: install OPERADAR in its own environment. If you add other packages to it, `pip check`
   lists the conflicts, if any.
+- **epygram < 2.2**: epygram 2.2.0 (November 2026) crashes Python on import (`Segmentation fault`), so
+  OPERADAR requires an earlier version. If you installed OPERADAR before December 2026, run `pip install -e .`
+  again from the root of the repository.
+
+## <a name="resync-clone"></a>Updating a clone made before 1 December 2026
+
+The history of the `master` branch was rewritten on 25 November and 1 December 2026. The code did not change,
+only the identifiers (hashes) of recent commits. Resync a clone made before 1 December 2026 once with the
+following commands, **instead of** `git pull`:
+
+```bash
+git stash                          # only if you have local changes (e.g. configuration files)
+git fetch origin
+git switch master
+git reset --hard origin/master
+git stash pop                      # only if you ran git stash
+pip install -e .                   # OPERADAR now requires epygram < 2.2
+```
+
+Do not run `git pull` on such a clone: it would bring the old commits back. If you have your own local branches,
+run `git rebase origin/master` on them. Clones made after 1 December 2026 only need `pip install -e .`.
+To make `git pull` refuse any accidental merge: `git config pull.ff only`.
 
 
 ## Running OPERADAR
