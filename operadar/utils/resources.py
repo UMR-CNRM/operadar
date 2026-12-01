@@ -19,7 +19,7 @@ from pathlib import Path
 MEMORY_BASE = 1.6e9          # bytes: Python, epygram, lookup tables
 MEMORY_PER_POINT = 625.      # bytes per grid point (column x level), 6 hydrometeors
 WARNING_FRACTION = 0.8       # warn above this fraction of the available memory
-OUTPUT_BYTES_PER_POINT = 30. # bytes per grid point in the compressed output file (measured: about 20)
+OUTPUT_BYTES_PER_POINT = 25. # bytes per grid point of the output file (measured: 8 rounded, 20 full precision)
 
 GB = 1e9
 

@@ -178,6 +178,8 @@ def main():
     print('  ->', path)
 
     # Contents
+    if args.contents and 'Contents' not in ds:
+        print('  no Contents in the file (operadar option save_contents = False): --contents ignored')
     if args.contents and 'Contents' in ds:
         hyd = [str(h) for h in ds.hydrometeor.values]
         ncol = 2

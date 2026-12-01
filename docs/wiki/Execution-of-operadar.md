@@ -154,8 +154,10 @@ What to do when the domain is too large: set `subDomain` in the configuration fi
 of a satellite track), or run on a machine or an HPC node with more memory (`free -g` gives the memory of the
 machine).
 
-**Disk space.** An output file takes about 20 bytes per grid point (150 MB for the EarthCARE example above, about
-4 GB for the whole franmg domain). operadar warns before writing if the output folder has less free space, and if
+**Disk space.** An output file takes about 8 bytes per grid point with the default rounding of the values (60 MB
+for the EarthCARE example above, about 1.6 GB for the whole franmg domain), 20 bytes with
+`full_precision_output = True`, and 40 % less with `save_contents = False` (see
+[Output file size](https://github.com/UMR-CNRM/operadar/wiki/Simulation-configuration#output-size)). operadar warns before writing if the output folder has less free space, and if
 the writing fails (disk full, quota, permissions) it removes the incomplete file and says what to check
 (`df -h`, quota, `output_filePath`).
 

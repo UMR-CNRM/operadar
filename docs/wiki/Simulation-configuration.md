@@ -16,6 +16,8 @@ The options of the configuration file are:
 | `subDomain` | Written as one of the following : <ul><li>`[lon_min,lon_max,lat_min,lat_max]` if `real_case=True`</li> <li>`[i_min,i_max,j_min,j_max]` if `real_case=False`</li> <li>`None` (all the points in the file). Large MesoNH domains may not fit in memory: use a subdomain</li> </ul>|
 | `mixed_phase_parametrization` | How the mixed phase is simulated: `'T_pos'` (melting species only at positive temperatures), `'Fw_pos'` (rain and graupel moved into wet graupel in the melting layer) or `'Fw_posg'` (only the graupel moved into wet graupel) |
 | `save_netcdf_single_hydrometeor` | If `True`, also compute the dual-pol variables of each hydrometeor type and save them (1 file per type) |
+| `full_precision_output` | If `False` (default), the values are rounded to a useful precision before compression (files about 2.4 times smaller, see [Output file size](#output-size)); `True` keeps the full float32 values |
+| `save_contents` | If `True` (default), the hydrometeor contents and concentrations of the model are saved with the radar variables; `False` makes the files about 1.7 times smaller |
 | `dpol2add` | List of at least one variable among `['Zh','Zdr','Kdp','Rhohv','Ah','Av']` |
 | `scattering_method` | `'Tmatrix'` (only method currently used) |
 | `compute_attenuation` | If `True`, operadar computes the attenuated reflectivity `'Zh_att'` (dBZ) of a vertically pointing radar. Needs `'Ah'` in `dpol2add` |
@@ -35,6 +37,35 @@ Use `cnst_angle = 90` so that Zh, Zdr and Kdp are consistent with that geometry 
 are those of a horizontal beam). Examples: `configFiles/test_AROME_Wband_vertical.py` (radar at the ground) and
 `configFiles/test_AROME_Wband_EarthCARE.py` (spaceborne radar above the model top, looking down: the attenuation
 is integrated from the top of the model; the gases above it are neglected).
+
+### <a name="output-size"></a>Output file size
+
+```python
+full_precision_output = False
+save_contents = True
+```
+
+The output files are compressed (zlib). By default, the values are first **rounded to a useful precision**, which
+makes the files about 2.4 times smaller (EarthCARE example: 145 MB -> 60 MB, and 35 MB with `save_contents = False`):
+
+| Variables | Precision kept |
+|---|---|
+| `Contents` (g/m³), `Concentrations` | 3 significant digits (relative error < 0.5 %) |
+| `T` (°C), `Zh`, `Zh_att` (dBZ) | 0.01 |
+| `Zdr` (dB), `Kdp` (°/km) | 0.001 |
+| `Rhohv` | 0.00001 |
+| `Ah`, `Av` (dB/km) | 0.0001 |
+| `Alt` (m) | integer, not rounded |
+
+These errors are far below the uncertainty of the simulation (lookup tables, microphysics). The precision used is
+written in the global attribute `output_precision` of the file. `full_precision_output = True` keeps the float32
+values (e.g. to compare two versions of operadar bit for bit).
+
+`save_contents = False` does not save the hydrometeor contents and concentrations of the model, which take about
+40 % of the rounded file: use it when only the radar variables are needed. The temperature
+`T` and the altitude `Alt` are always saved (the plot tools need them); the plots of the contents
+(`plot_cross_section.py --contents`, contents maps of `plot_output_check.py`, contents CFADs) are then skipped.
+Small contents (below 10⁻⁴ g/m³) are kept.
 
 ### Radar sensitivity
 

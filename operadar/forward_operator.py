@@ -54,6 +54,8 @@ class Config:
     radar_altitude: float = 0.
     sensitivity_threshold: bool = True
     Zmin_1km: Optional[float] = None
+    full_precision_output: bool = False
+    save_contents: bool = True
 
 
 
