@@ -130,9 +130,14 @@ python plot_output_check.py ../operadarFiles/AROME/dpolvar_Arome_ICE3_Cband_2025
 python plot_cross_section.py FILE                                  # west-east line through the strongest cell
 python plot_cross_section.py FILE --points 2.3 45.1 2.8 45.9 --contents
 python plot_cross_section.py FILE --y 60 --vars Zh Zdr Kdp Rhohv --isotherms 0 -10 -20 -40
+# W band, spaceborne radar (configFiles/test_AROME_Wband_EarthCARE.py), along an EarthCARE-like track:
+python plot_cross_section.py FILE --points 4.2 49.9 3.1 46.1 --vars Zh Zh_att Ah \
+       --bounds Zh -35 25 5 --bounds Zh_att -35 25 5 --bounds Ah 0 10 1
 ```
 Radar variables (and contents with `--contents`) along the line, isotherms 0, -20 and -40 °C, and a small map
-showing the line. Other positions: `--x KM`, `--ij I1 J1 I2 J2`.
+showing the line. Other positions: `--x KM`, `--ij I1 J1 I2 J2`. The default colour scales suit precipitation
+radars (Zh from 8 dBZ); `--bounds VAR MIN MAX STEP` (repeatable) changes the scale of a variable, e.g. for a
+cloud radar.
 
 ### Compare two outputs: `plot_compare_outputs.py`
 For two outputs of the **same model file** (old and new tables, two configurations, two bands, T-matrix and

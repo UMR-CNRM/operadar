@@ -19,7 +19,7 @@ The options of the configuration file are:
 | `dpol2add` | List of at least one variable among `['Zh','Zdr','Kdp','Rhohv','Ah','Av']` |
 | `scattering_method` | `'Tmatrix'` (only method currently used) |
 | `compute_attenuation` | If `True`, operadar computes the attenuated reflectivity `'Zh_att'` (dBZ) of a vertically pointing radar. Needs `'Ah'` in `dpol2add` |
-| `radar_altitude` | Altitude of the vertically pointing radar (m): 0 for a radar at the ground, or the aircraft altitude for an airborne radar |
+| `radar_altitude` | Altitude of the vertically pointing radar (m): 0 for a radar at the ground, the aircraft altitude for an airborne radar, or the orbit altitude for a spaceborne radar (e.g. 393 km for EarthCARE) |
 | `sensitivity_threshold` | If `True` (default), the variables are removed where Zh is below the minimum detectable reflectivity (see [Radar sensitivity](#radar-sensitivity)) |
 | `Zmin_1km` | Minimum detectable reflectivity at 1 km (dBZ); `None` uses a default per band |
 | `radar_band` | Radar band name (see [Available radar bands](https://github.com/UMR-CNRM/operadar/wiki#available-radar-bands)) |
@@ -32,7 +32,9 @@ The options of the configuration file are:
 The attenuation (`compute_attenuation = True`) is integrated **along the vertical** from `radar_altitude`, whatever
 `cnst_angle`: it is the attenuation seen by a vertically pointing radar (at the ground looking up, or airborne).
 Use `cnst_angle = 90` so that Zh, Zdr and Kdp are consistent with that geometry (with `cnst_angle = 0`, Zdr and Kdp
-are those of a horizontal beam). Example: `configFiles/test_AROME_Wband_vertical.py`.
+are those of a horizontal beam). Examples: `configFiles/test_AROME_Wband_vertical.py` (radar at the ground) and
+`configFiles/test_AROME_Wband_EarthCARE.py` (spaceborne radar above the model top, looking down: the attenuation
+is integrated from the top of the model; the gases above it are neglected).
 
 ### Radar sensitivity
 
@@ -59,4 +61,6 @@ the attenuated reflectivity `Zh_att` is compared with Zmin. Ah and Av are kept.
 | Zmin at 1 km (dBZ) | -30 | -40 | -50 |
 
 Set `Zmin_1km` to the value of the simulated radar (e.g. from its minimum detectable reflectivity at a given
-range r0: Zmin_1km = Zmin(r0) - 20 log10(r0 / 1 km)). `sensitivity_threshold = False` keeps all the values.
+range r0: Zmin_1km = Zmin(r0) - 20 log10(r0 / 1 km)). For a spaceborne radar the default is far too high: at
+393 km the W-band default gives Zmin = +2 dBZ, which removes most clouds; the cloud radar of EarthCARE detects
+about -35 dBZ, i.e. `Zmin_1km = -87`. `sensitivity_threshold = False` keeps all the values.
