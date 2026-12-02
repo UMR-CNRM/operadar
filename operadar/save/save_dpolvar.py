@@ -7,6 +7,37 @@ import xarray as xr
 import pandas as pd
 from pathlib import Path
 
+from operadar.utils.resources import check_disk_space, disk_full_message
+
+
+
+# Precision kept in the output files (unless full_precision_output = True): the values are rounded before the
+# compression (netCDF4 quantization), which divides the size of the files by about 2.4. Errors are far below the
+# uncertainty of the simulation (measured on the EarthCARE example: contents 0.5 %, T and Zh 0.004).
+#   ('digits', n): n significant digits;  ('decimals', n): n digits after the decimal point
+OUTPUT_PRECISION = {
+    'Contents': ('digits', 3), 'Concentrations': ('digits', 3),
+    'T': ('decimals', 2),
+    'Zh': ('decimals', 2), 'Zh_att': ('decimals', 2),
+    'Zdr': ('decimals', 3), 'Kdp': ('decimals', 3), 'Rhohv': ('decimals', 5),
+    'Ah': ('decimals', 4), 'Av': ('decimals', 4),
+}
+
+
+def output_encoding(ds:xr.Dataset, full_precision:bool=False) -> dict:
+    """NetCDF encoding of the output variables: zlib compression, and rounding to OUTPUT_PRECISION unless
+    full_precision (integer variables, e.g. Alt, are never rounded)."""
+    encoding = {}
+    for var in ds.data_vars:
+        enc = {"zlib": True, "complevel": 4, "shuffle": True}  # complevel 1-9: 4-5 is a good compromise
+        if not full_precision and var in OUTPUT_PRECISION and ds[var].dtype.kind == 'f':
+            kind, n = OUTPUT_PRECISION[var]
+            if kind == 'digits':
+                enc.update(significant_digits=n, quantize_mode='GranularBitRound')
+            else:
+                enc.update(least_significant_digit=n)
+        encoding[var] = enc
+    return encoding
 
 
 def save_netcdf(X:np.ndarray,
@@ -42,13 +73,17 @@ def save_netcdf(X:np.ndarray,
 
     # Contents and concentrations dict formatting for dataset backup
     hydromet_list = list(contentsDict.keys())
-    contents = np.array([contentsDict[hydromet]*1000 for hydromet in hydromet_list]).astype('f4') # from kg/m3 to g/m3
-    concentrations = np.array([concentrationsDict[hydromet] for hydromet in hydromet_list]).astype('f4')
-    dataset_variables = dict(Contents = (["hydrometeor","level","y","x"],contents, {"units": "g/m3"}),
-                             Concentrations = (["hydrometeor","level","y","x"],concentrations, {"units": "kg^-1"}),
-                             T = (["level","y","x"],temperature.astype('f4'), {"units": "°C"}),
+    save_contents = getattr(config, 'save_contents', True)
+    full_precision = getattr(config, 'full_precision_output', False)
+    dataset_variables = dict(T = (["level","y","x"],temperature.astype('f4'), {"units": "°C"}),
                              Alt = (["level","y","x"],Z.astype('i4'), {"units": "m"}),
                              )
+    if save_contents :
+        contents = np.array([contentsDict[hydromet]*1000 for hydromet in hydromet_list]).astype('f4') # from kg/m3 to g/m3
+        concentrations = np.array([concentrationsDict[hydromet] for hydromet in hydromet_list]).astype('f4')
+        dataset_variables = dict(Contents = (["hydrometeor","level","y","x"],contents, {"units": "g/m3"}),
+                                 Concentrations = (["hydrometeor","level","y","x"],concentrations, {"units": "kg^-1"}),
+                                 **dataset_variables)
     dataset_variables = add_dualPol_variables(ds_variables=dataset_variables,
                                               dpolDict=dpolDict,
                                               dpolvar2add=config.dpol2add,
@@ -75,6 +110,14 @@ def save_netcdf(X:np.ndarray,
                               tables_configuration = Path(str(config.path_tables)).name,
                               tables_path = str(config.path_tables),
                               sensitivity_threshold = str(getattr(config, 'sensitivity_threshold', True)),
+                              output_precision = 'full (float32)' if full_precision else
+                                  'rounded: ' + ', '.join(f'{v} {n} {k}' for v, (k, n) in OUTPUT_PRECISION.items()),
+                              contents_saved = str(save_contents),
+                              # geometry of a vertically pointing radar (attenuation and sensitivity)
+                              cnst_angle = float(config.cnst_angle) if getattr(config, 'cnst_angle', None) is not None else 'None',
+                              radar_altitude = float(getattr(config, 'radar_altitude', 0.) or 0.),
+                              compute_attenuation = str(getattr(config, 'compute_attenuation', False)),
+                              Zmin_1km = str(getattr(config, 'Zmin_1km', None)),
                               )
     dataset_attributes.update({f'{key}_moment':value for key,value in config.hydrometeors_moments.items()})
         
@@ -82,22 +125,19 @@ def save_netcdf(X:np.ndarray,
                   coords = dataset_coordinates,
                   attrs=dataset_attributes,
                   )
-    #ds.to_netcdf(outfile.with_suffix('.nc'))
-    encoding = {
-        var: {
-            "zlib": True,
-            "complevel": 4,  # 1-9 (4-5 is usually a good compromise)
-            "shuffle": True,
-        }
-        for var in ds.data_vars
-    }
+    encoding = output_encoding(ds, full_precision=full_precision)
 
-    ds.to_netcdf(
-        outfile.with_suffix(".nc"),
-        engine="netcdf4",
-        format="NETCDF4",
-        encoding=encoding,
-    )
+    check_disk_space(output_dir=outfile.parent, n_points=int(np.prod(temperature.shape)))
+    try:
+        ds.to_netcdf(
+            outfile.with_suffix(".nc"),
+            engine="netcdf4",
+            format="NETCDF4",
+            encoding=encoding,
+        )
+    except OSError as error:  # disk full, quota exceeded, no write permission
+        outfile.with_suffix(".nc").unlink(missing_ok=True)  # an incomplete file would be skipped by the next run
+        raise SystemExit(disk_full_message(error, outfile.with_suffix(".nc")))
     ds.close() ; del ds
     print("Model and dpol variables saved at :",outfile.with_suffix('.nc'))
 

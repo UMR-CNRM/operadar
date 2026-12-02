@@ -6,7 +6,7 @@
  *   File: modelFiles/MesoNH/3BL13.1.MXX25.004.nc (15 Jan. 2024, 04 UTC, cyclone near La Reunion, ICE3), on a
  *   subdomain around the cyclone: the whole domain (1202 x 1202 x 82) does not fit in ~23 GB of memory.
  *       python -m operadar 3BL13.1.MXX25.004.nc test_MesoNH_Cband
- *   cloud_water_over = 'sea' (tropical ocean). No attenuation (see test_AROME_Wband_vertical.py).
+ *   cloud_water_over = 'sea' (tropical ocean). No attenuation (see test_AROME_Wband_BASTA.py).
 """
 
 # ----- INPUT file path (path to folder containing the files), e.g. "./modelFiles/AROME/" or "./modelFiles/MesoNH/"
@@ -45,6 +45,15 @@ mixed_phase_parametrization = 'Fw_posg'
 # ----- Additional output : if True, compute the dual-pol variables for each hydrometeor class
 #                           and save the resultant netcdf (1 file/hydrometeor class)
 save_netcdf_single_hydrometeor = False
+
+# ----- Output file size
+#       full_precision_output = False (default): the values are rounded to a useful precision before compression,
+#       which makes the output files about 2.4 times smaller: contents and concentrations 3 significant digits,
+#       T, Zh, Zh_att 0.01, Zdr, Kdp 0.001, Rhohv 0.00001, Ah, Av 0.0001 dB/km. True keeps the float32 values.
+#       save_contents = False: the hydrometeor contents and concentrations are not saved (files about 1.7 times
+#       smaller; the plot tools that use the contents, e.g. plot_cross_section.py --contents, then do not work).
+full_precision_output = False
+save_contents = True
 
 # ----- Dual-pol variables to add in the output file : provide a list of at least one element 
 #                                                      in ['Zh','Zdr','Kdp','Rhohv', 'Ah', 'Av'] 

@@ -13,6 +13,7 @@ from pathlib import Path
 import operadar.read.with_epygram as readep
 from operadar.utils.make_links import link_keys_with_available_hydrometeors
 from operadar.utils.formats_data import get_lat_lon_from_subdomain
+from operadar.utils.resources import check_memory
 
 
 def read_arome(filePath:Path,
@@ -86,6 +87,13 @@ def read_arome(filePath:Path,
     else:
         arome_file=loaded_epygram_file
         if verbose : print('\t\tNo subdomain provided, will use all the points.'); deb=tm.time()
+
+    # Stop with a clear message before reading the 3D fields if the (sub)domain does not fit in memory
+    if subDomain != None :
+        nx, ny = abs(imax-imin)+1, abs(jmax-jmin)+1
+    else :
+        nx, ny = loaded_epygram_file.geometry.dimensions['X'], loaded_epygram_file.geometry.dimensions['Y']
+    check_memory(nx=nx, ny=ny, n_levels=len(A), n_hydrometeors=len(hydromet_list), horizontal_resolution=X_res)
     
     # Extract 2D lon and lat fields only once if multiple iterations over the same (sub)domain
     [lon, lat] = readep.get_2D_lat_lon_epygram(epygram_file=arome_file)

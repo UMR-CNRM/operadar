@@ -1,0 +1,36 @@
+# Example flight track for plot_cross_section.py --track (W-band airborne radar, RASTA-like).
+# SYNTHETIC level flight at 7000 m, not a real flight: two legs over the north-east of France, about 200 m/s,
+# one point per minute, chosen to cross the precipitation of the AROME case of 31 Aug. 2025, 18 UTC
+# (configFiles/test_AROME_Wband_RASTA.py, radar_altitude = 7000 m).
+# Columns: time_s (s from the start), lon (deg E), lat (deg N), alt_m (m above sea level). Separator: comma.
+# For a real flight, put the aircraft positions here (e.g. from the SAFIRE navigation data); operadar uses one
+# radar altitude, so run each level leg with its own radar_altitude.
+time_s,lon,lat,alt_m
+0,2.3000,48.7000,7000
+62,2.4118,48.6176,7000
+124,2.5235,48.5353,7000
+186,2.6353,48.4529,7000
+247,2.7471,48.3706,7000
+309,2.8588,48.2882,7000
+371,2.9706,48.2059,7000
+433,3.0824,48.1235,7000
+495,3.1941,48.0412,7000
+557,3.3059,47.9588,7000
+618,3.4176,47.8765,7000
+680,3.5294,47.7941,7000
+742,3.6412,47.7118,7000
+804,3.7529,47.6294,7000
+866,3.8647,47.5471,7000
+928,3.9765,47.4647,7000
+990,4.0882,47.3824,7000
+1051,4.2000,47.3000,7000
+1113,4.2000,47.1900,7000
+1174,4.2000,47.0800,7000
+1235,4.2000,46.9700,7000
+1296,4.2000,46.8600,7000
+1357,4.2000,46.7500,7000
+1418,4.2000,46.6400,7000
+1479,4.2000,46.5300,7000
+1541,4.2000,46.4200,7000
+1602,4.2000,46.3100,7000
+1663,4.2000,46.2000,7000

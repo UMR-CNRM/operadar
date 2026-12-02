@@ -18,7 +18,16 @@ def run_cli():
     parser.add_argument("--verbose", action="store_true", default=False, help="If argument provided, show more details if activated (default value: False)")
     operad_args = parser.parse_args()    
     config = load_configuration_file(operad_args.config)
-    operadar(filename=operad_args.filename,
-             configuration=config,
-             get_more_details=operad_args.verbose,
-             append_in_file=operad_args.append)
+    try:
+        operadar(filename=operad_args.filename,
+                 configuration=config,
+                 get_more_details=operad_args.verbose,
+                 append_in_file=operad_args.append)
+    except MemoryError:
+        raise SystemExit(MEMORY_ERROR_MESSAGE)
+
+
+MEMORY_ERROR_MESSAGE = (
+    "\nNot enough memory (MemoryError). Use a smaller subDomain in the configuration file, or run on a machine "
+    "(or HPC node) with more memory: operadar needs about 1.6 GB + 56 kB per column of 90 levels.\n"
+    "See the wiki page 'Execution of operadar', section 'Memory and disk space'.")

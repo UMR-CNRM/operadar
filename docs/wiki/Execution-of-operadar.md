@@ -10,7 +10,8 @@ Ready-to-use examples are provided in `./configFiles/`:
 | File | Model | Radar |
 |---|---|---|
 | `test_AROME_Cband.py` | AROME `.fa`, subdomain over the south-east of France | C band, horizontal beam at each grid point (`cnst_angle = 0`) |
-| `test_AROME_Wband_vertical.py` | AROME `.fa`, same subdomain | W band, radar at the ground looking up (`cnst_angle = 90`), with attenuation (`Zh_att`) |
+| `test_AROME_Wband_BASTA.py` | AROME `.fa`, subdomain around SIRTA (Palaiseau) | W band, ground-based cloud radar looking up (BASTA-like, -50 dBZ at 1 km), attenuation from the ground (`Zh_att`) |
+| `test_AROME_Wband_RASTA.py` | AROME `.fa`, subdomain over the north-east of France | W band, airborne cloud radar at 7 km looking down and up (RASTA-like, -35 dBZ at 1 km), attenuation from the aircraft (`Zh_att`); example flight track `plot_tools/tracks/RASTA_example_track.csv` |
 | `test_AROME_Wband_EarthCARE.py` | AROME `.fa`, subdomain over the centre-east of France | W band, spaceborne cloud radar looking down from 393 km (EarthCARE-like): attenuation from the model top (`Zh_att`), sensitivity about -35 dBZ |
 | `test_MesoNH_Cband.py` | MesoNH `.nc`, subdomain around a cyclone near La Réunion | C band, horizontal beam at each grid point |
 
@@ -131,6 +132,38 @@ value of the configuration file.
 | `append_in_file` | <span style='color:green'>optional</span> | Write the fields into the input AROME `.fa` file instead of a netCDF file. Defaults to `False`. |
 
 The sensitivity options (`sensitivity_threshold`, `Zmin_1km`) are only set in the configuration file.
+
+# <a name="memory-disk"></a>Memory and disk space
+
+**Memory.** operadar keeps the 3D fields of the whole (sub)domain in memory. It needs about
+**1.6 GB + 56 kB per column of 90 levels** (AROME, ICE3, 6 hydrometeors; the same in C and W band, with or without
+attenuation; measured in December 2026):
+
+| Domain (AROME franmg, 1.3 km) | Columns | Memory |
+|---|---|---|
+| `test_AROME_Cband.py` subdomain `[2.0,4.0,45.0,46.5]` | 130 x 119 | 2.5 GB |
+| `test_AROME_Wband_EarthCARE.py` subdomain `[0.2,4.5,46.0,50.0]` | 246 x 345 | 6.4 GB |
+| whole domain (`subDomain = None`) | 1440 x 1536 | about 105-125 GB |
+
+Before reading the 3D fields, operadar compares this estimate with the memory available (including the memory limit
+of a SLURM job). If the domain does not fit, it **stops with a message** giving the size of a subdomain that fits;
+it warns when the estimate is above 80 % of the available memory. Without this check, the system would kill
+operadar: it stops with no message (or just `Killed`) and writes no output file. If the estimate is wrong for your
+configuration, run anyway with `export OPERADAR_SKIP_MEMORY_CHECK=1`.
+
+What to do when the domain is too large: set `subDomain` in the configuration file (e.g. the area of a radar or
+of a satellite track), or run on a machine or an HPC node with more memory (`free -g` gives the memory of the
+machine).
+
+**Disk space.** An output file takes about 8 bytes per grid point with the default rounding of the values (60 MB
+for the EarthCARE example above, about 1.6 GB for the whole franmg domain), 20 bytes with
+`full_precision_output = True`, and 40 % less with `save_contents = False` (see
+[Output file size](https://github.com/UMR-CNRM/operadar/wiki/Simulation-configuration#output-size)). operadar warns before writing if the output folder has less free space, and if
+the writing fails (disk full, quota, permissions) it removes the incomplete file and says what to check
+(`df -h`, quota, `output_filePath`).
+
+**An output file that already exists is not computed again** (message `File exists at`): delete it, or change
+`output_filePath`, to run the same file and configuration again.
 
 # <a name="2gofurther"></a>To go further
 - `radar_band` and `read_tables`: the lookup tables are read for one radar band. As long as the band stays the

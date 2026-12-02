@@ -14,6 +14,7 @@ from typing import Sequence
 
 import operadar.read.with_netCDF4 as readnc
 from operadar.utils.make_links import link_keys_with_available_hydrometeors, link_varname_with_mesonh_name
+from operadar.utils.resources import check_memory
 
 
 
@@ -78,6 +79,12 @@ def read_mesonh(filePath:Path,
                                      j_min=j_min, j_max=j_max,
                                      )    
     if verbose : print('\t\tGot geometry in',round(tm.time()-deb,6),'seconds');deb=tm.time()
+
+    # Stop with a clear message before reading the 3D fields if the (sub)domain does not fit in memory
+    check_memory(nx=Z.shape[2], ny=Z.shape[1], n_levels=Z.shape[0],
+                 n_hydrometeors=len(link_keys_with_available_hydrometeors(hydrometeorMoments=hydrometeorMoments,
+                                                                          datatype='model')),
+                 horizontal_resolution=float(X[1]-X[0]) if len(X) > 1 else None)
     
     p, Tc, rho3D = readnc.get_pressure_temperature_density(mnhFile=mnh_file,
                                             i_min=i_min, i_max=i_max,

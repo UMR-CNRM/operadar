@@ -1,19 +1,29 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
- *    Example configuration: AROME, W band, vertically pointing radar at the ground at each grid point
- *   -------------------------------------------------------------------------------------------------
- *   (cnst_angle = 90, cloud radar looking up), with the two-way attenuation from the ground (Zh_att).
+ *    Example configuration: AROME, W band, airborne cloud radar (RASTA-like, on the SAFIRE Falcon 20)
+ *   ----------------------------------------------------------------------------------------------
+ *   Radar at the flight altitude at each grid point, looking down (nadir) and up (zenith): cnst_angle = 90,
+ *   radar_altitude = flight altitude; the two-way attenuation is integrated from the aircraft, downwards below it
+ *   and upwards above it (Zh_att). RASTA: 95 GHz multi-beam Doppler cloud radar of LATMOS; sensitivity about
+ *   -35 dBZ at 1 km for the nadir antenna (about -28 dBZ for the zenith antenna, i.e. Zh_att is a little too
+ *   sensitive above the aircraft).
  *   File: modelFiles/AROME/historic.arome.franmg-01km30+0018:00.fa (31 Aug. 2025, 18 UTC), subdomain over the
- *   south-east of France. Needs epygram and the FA library to read the .fa file.
- *       python -m operadar "historic.arome.franmg-01km30+0018:00.fa" test_AROME_Wband_vertical
- *   Sensitivity: -50 dBZ at 1 km (W band default), increasing with the height above the radar.
+ *   north-east of France. Needs epygram and the FA library to read the .fa file.
+ *       python -m operadar "historic.arome.franmg-01km30+0018:00.fa" test_AROME_Wband_RASTA
+ *   Section along a flight track (plot_tools/tracks/RASTA_example_track.csv: a synthetic level flight at 7 km,
+ *   not a real flight; columns time_s lon lat alt_m), from plot_tools/:
+ *       python plot_cross_section.py ../operadarFiles/AROME/RASTA/dpolvar_Arome_ICE3_Wband_20250831_1800.nc \
+ *              --track tracks/RASTA_example_track.csv --vars Zh Zh_att Ah --contents \
+ *              --bounds Zh -35 25 5 --bounds Zh_att -35 25 5 --bounds Ah 0 10 1
+ *   operadar uses one radar altitude: for a real flight, run each level leg with its altitude (radar_altitude)
+ *   and the subdomain of the leg; the plot warns if the track altitude differs from radar_altitude.
 """
 
 # ----- INPUT file path (path to folder containing the files), e.g. "./modelFiles/AROME/" or "./modelFiles/MesoNH/"
 input_filePath  = f"./modelFiles/AROME/"
 # ----- OUPUT file(s) directory, e.g. "./operadarFiles/AROME/" (keeps the outputs apart from the model files)
-output_filePath = f"./operadarFiles/AROME/"
+output_filePath = f"./operadarFiles/AROME/RASTA/"
 
 # ----- Lookup tables directory path
 path_tables = f"./tables_generator/tables/David2026PhD/"   # default configuration, all bands (David2025AMT: C band only)
@@ -37,7 +47,7 @@ cloud_water_over='land'     # 'land' or 'sea' --> will read either the cl (land)
 #                           or None (will use all the points in the file)
 #       e.g. [2.0,4.0,45.0,46.5] (AROME, south-east of France), [53.,60.,-24.,-17.] (MesoNH 3BL13, cyclone near
 #       La Reunion). Large MesoNH domains (e.g. 1202 x 1202 x 82) do not fit in ~23 GB of memory: use a subdomain.
-subDomain = [2.0,4.0,45.0,46.5]
+subDomain = [2.0,4.5,46.0,49.0]
 
 # ----- Mixed phase simulation : can be 'T_pos' or 'Fw_pos' or 'Fw_posg'.
 #                                Please, have a look at the README beforehand.
@@ -47,9 +57,18 @@ mixed_phase_parametrization = 'Fw_posg'
 #                           and save the resultant netcdf (1 file/hydrometeor class)
 save_netcdf_single_hydrometeor = False
 
+# ----- Output file size
+#       full_precision_output = False (default): the values are rounded to a useful precision before compression,
+#       which makes the output files about 2.4 times smaller: contents and concentrations 3 significant digits,
+#       T, Zh, Zh_att 0.01, Zdr, Kdp 0.001, Rhohv 0.00001, Ah, Av 0.0001 dB/km. True keeps the float32 values.
+#       save_contents = False: the hydrometeor contents and concentrations are not saved (files about 1.7 times
+#       smaller; the plot tools that use the contents, e.g. plot_cross_section.py --contents, then do not work).
+full_precision_output = False
+save_contents = True
+
 # ----- Dual-pol variables to add in the output file : provide a list of at least one element 
 #                                                      in ['Zh','Zdr','Kdp','Rhohv', 'Ah', 'Av'] 
-dpol2add = ['Zh','Zdr','Kdp','Ah']
+dpol2add = ['Zh','Ah']   # Ah is needed for the attenuation
 
 # ----- Scattering method (TO COME)
 #       The user can specify if one method ('Tmatrix' or 'Rayleigh') or 'both' methods are employed to 
@@ -71,7 +90,7 @@ scattering_method = "Tmatrix"
 # Zh, Zdr, Kdp consistent with that geometry (with cnst_angle = 0, Zdr and Kdp are those of a horizontal beam).
 
 compute_attenuation = True
-radar_altitude = 0 # Radar altitude in meters (can be the aircraft altitude for an onboard radar)
+radar_altitude = 7000.   # flight altitude (m above sea level), see the track file
 
 
 # ----- Radar sensitivity : Zh, Zdr, Kdp and Rhohv are set to NaN where Zh is below the minimum detectable
@@ -79,7 +98,7 @@ radar_altitude = 0 # Radar altitude in meters (can be the aircraft altitude for 
 #       for a vertical pointing radar, cnst_angle=90); constant Zmin_1km when the range is not known.
 #       Zmin_1km = None uses a default per band (dBZ at 1 km): L, S, C, X: -30 ; Ku, K, Ka: -40 ; W: -50
 sensitivity_threshold = True
-Zmin_1km = None
+Zmin_1km = -35.   # RASTA nadir antenna: about -35 dBZ at 1 km (zenith: about -28)
 
 # ----- Radar simulation options 
 radar_band = 'W'                    # radar band (C, X, S, W or K)

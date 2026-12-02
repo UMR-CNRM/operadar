@@ -7,7 +7,7 @@
  *   south-east of France. Needs epygram and the FA library to read the .fa file.
  *       python -m operadar "historic.arome.franmg-01km30+0018:00.fa" test_AROME_Cband
  *   No attenuation: it is integrated along the vertical, which does not match a horizontal beam
- *   (see test_AROME_Wband_vertical.py).
+ *   (see test_AROME_Wband_BASTA.py).
 """
 
 # ----- INPUT file path (path to folder containing the files), e.g. "./modelFiles/AROME/" or "./modelFiles/MesoNH/"
@@ -46,6 +46,15 @@ mixed_phase_parametrization = 'Fw_posg'
 # ----- Additional output : if True, compute the dual-pol variables for each hydrometeor class
 #                           and save the resultant netcdf (1 file/hydrometeor class)
 save_netcdf_single_hydrometeor = False
+
+# ----- Output file size
+#       full_precision_output = False (default): the values are rounded to a useful precision before compression,
+#       which makes the output files about 2.4 times smaller: contents and concentrations 3 significant digits,
+#       T, Zh, Zh_att 0.01, Zdr, Kdp 0.001, Rhohv 0.00001, Ah, Av 0.0001 dB/km. True keeps the float32 values.
+#       save_contents = False: the hydrometeor contents and concentrations are not saved (files about 1.7 times
+#       smaller; the plot tools that use the contents, e.g. plot_cross_section.py --contents, then do not work).
+full_precision_output = False
+save_contents = True
 
 # ----- Dual-pol variables to add in the output file : provide a list of at least one element 
 #                                                      in ['Zh','Zdr','Kdp','Rhohv', 'Ah', 'Av'] 
