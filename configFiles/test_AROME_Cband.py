@@ -7,7 +7,7 @@
  *   south-east of France. Needs epygram and the FA library to read the .fa file.
  *       python -m operadar "historic.arome.franmg-01km30+0018:00.fa" test_AROME_Cband
  *   No attenuation: it is integrated along the vertical, which does not match a horizontal beam
- *   (see test_AROME_Wband_vertical.py).
+ *   (see test_AROME_Wband_BASTA.py).
 """
 
 # ----- INPUT file path (path to folder containing the files), e.g. "./modelFiles/AROME/" or "./modelFiles/MesoNH/"

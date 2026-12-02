@@ -6,7 +6,7 @@
  *   File: modelFiles/MesoNH/3BL13.1.MXX25.004.nc (15 Jan. 2024, 04 UTC, cyclone near La Reunion, ICE3), on a
  *   subdomain around the cyclone: the whole domain (1202 x 1202 x 82) does not fit in ~23 GB of memory.
  *       python -m operadar 3BL13.1.MXX25.004.nc test_MesoNH_Cband
- *   cloud_water_over = 'sea' (tropical ocean). No attenuation (see test_AROME_Wband_vertical.py).
+ *   cloud_water_over = 'sea' (tropical ocean). No attenuation (see test_AROME_Wband_BASTA.py).
 """
 
 # ----- INPUT file path (path to folder containing the files), e.g. "./modelFiles/AROME/" or "./modelFiles/MesoNH/"

@@ -113,6 +113,11 @@ def save_netcdf(X:np.ndarray,
                               output_precision = 'full (float32)' if full_precision else
                                   'rounded: ' + ', '.join(f'{v} {n} {k}' for v, (k, n) in OUTPUT_PRECISION.items()),
                               contents_saved = str(save_contents),
+                              # geometry of a vertically pointing radar (attenuation and sensitivity)
+                              cnst_angle = float(config.cnst_angle) if getattr(config, 'cnst_angle', None) is not None else 'None',
+                              radar_altitude = float(getattr(config, 'radar_altitude', 0.) or 0.),
+                              compute_attenuation = str(getattr(config, 'compute_attenuation', False)),
+                              Zmin_1km = str(getattr(config, 'Zmin_1km', None)),
                               )
     dataset_attributes.update({f'{key}_moment':value for key,value in config.hydrometeors_moments.items()})
         

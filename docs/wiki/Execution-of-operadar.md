@@ -10,7 +10,8 @@ Ready-to-use examples are provided in `./configFiles/`:
 | File | Model | Radar |
 |---|---|---|
 | `test_AROME_Cband.py` | AROME `.fa`, subdomain over the south-east of France | C band, horizontal beam at each grid point (`cnst_angle = 0`) |
-| `test_AROME_Wband_vertical.py` | AROME `.fa`, same subdomain | W band, radar at the ground looking up (`cnst_angle = 90`), with attenuation (`Zh_att`) |
+| `test_AROME_Wband_BASTA.py` | AROME `.fa`, subdomain around SIRTA (Palaiseau) | W band, ground-based cloud radar looking up (BASTA-like, -50 dBZ at 1 km), attenuation from the ground (`Zh_att`) |
+| `test_AROME_Wband_RASTA.py` | AROME `.fa`, subdomain over the north-east of France | W band, airborne cloud radar at 7 km looking down and up (RASTA-like, -35 dBZ at 1 km), attenuation from the aircraft (`Zh_att`); example flight track `plot_tools/tracks/RASTA_example_track.csv` |
 | `test_AROME_Wband_EarthCARE.py` | AROME `.fa`, subdomain over the centre-east of France | W band, spaceborne cloud radar looking down from 393 km (EarthCARE-like): attenuation from the model top (`Zh_att`), sensitivity about -35 dBZ |
 | `test_MesoNH_Cband.py` | MesoNH `.nc`, subdomain around a cyclone near La Réunion | C band, horizontal beam at each grid point |
 

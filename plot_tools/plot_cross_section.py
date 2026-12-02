@@ -9,6 +9,9 @@ Where is the section (default: west-east line through the maximum of Zh):
   --y KM                      west-east line at y = KM (km from the south edge)
   --points LON1 LAT1 LON2 LAT2  between two points (needs lat/lon, real_case=True)
   --ij I1 J1 I2 J2            between two grid points (x index, y index)
+  --track FILE                along a flight track: text file with the columns lon lat alt_m (comma or space
+                              separated, '#' comment lines, optional first column time_s); the aircraft altitude
+                              is drawn on the sections (e.g. plot_tools/tracks/RASTA_example_track.csv)
 
 Heights are altitudes above sea level (the bottom of the section follows the model orography).
 
@@ -18,6 +21,9 @@ Examples (from plot_tools/):
   python plot_cross_section.py FILE --y 60 --hmax 12 --isotherms 0 -10 -20 -40
   python plot_cross_section.py FILE --points 4.2 49.9 3.1 46.1 --vars Zh Zh_att Ah \\
          --bounds Zh -35 25 5 --bounds Zh_att -35 25 5 --bounds Ah 0 10 1     (W band, EarthCARE-like track)
+  python plot_cross_section.py ../operadarFiles/AROME/RASTA/dpolvar_Arome_ICE3_Wband_20250831_1800.nc \\
+         --track tracks/RASTA_example_track.csv --vars Zh Zh_att Ah \\
+         --bounds Zh -35 25 5 --bounds Zh_att -35 25 5 --bounds Ah 0 10 1     (W band, airborne radar)
 """
 import argparse
 import os
@@ -41,6 +47,7 @@ def parse_args():
     where.add_argument('--y', type=float, help='west-east section at y = Y km')
     where.add_argument('--points', nargs=4, type=float, metavar=('LON1', 'LAT1', 'LON2', 'LAT2'))
     where.add_argument('--ij', nargs=4, type=int, metavar=('I1', 'J1', 'I2', 'J2'))
+    where.add_argument('--track', metavar='FILE', help='flight track: columns lon lat alt_m (optional time_s first)')
     p.add_argument('--vars', nargs='+', default=None, help='radar variables (default: Zh Zdr Kdp Rhohv found)')
     p.add_argument('--contents', action='store_true', help='also plot the hydrometeor contents')
     p.add_argument('--hmax', type=float, default=15., help='top of the section (km)')
@@ -84,6 +91,56 @@ def section_indices(args, ds):
     return (0, int(j)), (nx - 1, int(j)), f'west-east through the Zh maximum (y = {y[j]:.0f} km)'
 
 
+def read_track(path):
+    """lon, lat (deg) and altitude (m) of a flight track file: columns [time_s] lon lat alt_m, separated by
+    commas or spaces; lines starting with '#' and a header line (non numeric) are skipped."""
+    rows = []
+    with open(path) as f:
+        for line in f:
+            line = line.split('#')[0].strip()
+            if not line:
+                continue
+            try:
+                rows.append([float(v) for v in line.replace(',', ' ').split()])
+            except ValueError:
+                continue  # header line
+    data = np.array(rows)
+    if data.ndim != 2 or data.shape[0] < 2 or data.shape[1] not in (3, 4):
+        raise SystemExit(f'{path}: expected at least 2 lines of 3 (lon lat alt_m) or 4 (time_s lon lat alt_m) numbers')
+    lon, lat, alt = data[:, -3], data[:, -2], data[:, -1]
+    return lon, lat, alt
+
+
+def sample_track(ds, lon, lat, alt):
+    """Grid points along the polyline of the track (nearest neighbour), the distance along the track (km) and
+    the aircraft altitude (m) interpolated at each of these points."""
+    if 'lon' not in ds.coords:
+        raise SystemExit('--track needs lat/lon in the file (real_case=True)')
+    pts = [nearest_index(ds, lo, la) for lo, la in zip(lon, lat)]
+    ii, jj, dist, vertex_dist = [], [], [], [0.]
+    for k in range(len(pts) - 1):
+        i, j, d = sample(ds, pts[k], pts[k + 1])
+        start = 0 if k == 0 else 1  # the first point of a segment is the last one of the previous segment
+        offset = vertex_dist[-1]
+        ii.append(i[start:]); jj.append(j[start:]); dist.append(d[start:] + offset)
+        vertex_dist.append(offset + d[-1])
+    ii, jj, dist = np.concatenate(ii), np.concatenate(jj), np.concatenate(dist)
+    return ii, jj, dist, np.interp(dist, vertex_dist, alt)
+
+
+def check_radar_altitude(ds, alt):
+    """operadar computes the attenuation and the sensitivity with one radar altitude: warn if the track is not
+    at that altitude (climbs and descents, or another radar_altitude in the configuration)."""
+    radar_alt = ds.attrs.get('radar_altitude')
+    if np.ptp(alt) > 200.:
+        print(f'  /!\\ the aircraft altitude varies along the track ({alt.min():.0f}-{alt.max():.0f} m): operadar used '
+              f'one radar altitude{f" ({float(radar_alt):.0f} m)" if radar_alt is not None else ""} for the '
+              f'attenuation (Zh_att) and the sensitivity; they are only exact on the parts of the track at that altitude')
+    elif radar_alt is not None and abs(float(radar_alt) - np.mean(alt)) > 200.:
+        print(f'  /!\\ the track is at {np.mean(alt):.0f} m but operadar used radar_altitude = {float(radar_alt):.0f} m: '
+              f'set radar_altitude to the flight altitude in the configuration file')
+
+
 def sample(ds, p1, p2):
     """Indices of the grid points along the segment p1-p2 (nearest neighbour) and the distance (km)."""
     n = int(np.ceil(np.hypot(p2[0] - p1[0], p2[1] - p1[1]))) + 1
@@ -121,6 +178,14 @@ def colour_bounds(args, v):
     return var_info(v)['bounds']
 
 
+def draw_aircraft(ax, dist, track_alt):
+    if track_alt is None:
+        return
+    ax.plot(dist, track_alt / 1000., color='k', lw=1.2, ls='-')
+    ax.plot(dist, track_alt / 1000., color='w', lw=0.6, ls='--')
+    ax.text(dist[0], track_alt[0] / 1000., ' aircraft', fontsize=7, va='bottom')
+
+
 def locator_map(ax, ds, ii, jj, args):
     x, y = horizontal_km(ds)
     zmax = column_max(ds.Zh, vertical_dim(ds))
@@ -144,15 +209,22 @@ def main():
     if 'time' in ds.dims:
         ds = ds.isel(time=args.time)
     radar_vars = args.vars or [v for v in ['Zh', 'Zdr', 'Kdp', 'Rhohv'] if v in ds]
-    p1, p2, where = section_indices(args, ds)
-    ii, jj, dist = sample(ds, p1, p2)
+    track_alt = None
+    if args.track:
+        ii, jj, dist, track_alt = sample_track(ds, *read_track(args.track))
+        check_radar_altitude(ds, track_alt)
+        where = f'along {os.path.basename(args.track)}'
+        p1, p2 = (int(ii[0]), int(jj[0])), (int(ii[-1]), int(jj[-1]))
+    else:
+        p1, p2, where = section_indices(args, ds)
+        ii, jj, dist = sample(ds, p1, p2)
     alt2 = heights_2d(ds, ii, jj)
     dist2 = np.broadcast_to(dist, alt2.shape)
     T = vertical_slice(ds, ds['T'], ii, jj) if 'T' in ds else None
     base = os.path.splitext(os.path.basename(args.file))[0]
     title = f'{describe(ds)}  {time_string(ds)}  section {where}'
     os.makedirs(args.out, exist_ok=True)
-    tag = '_'.join(map(str, (*p1, *p2)))
+    tag = os.path.splitext(os.path.basename(args.track))[0] if args.track else '_'.join(map(str, (*p1, *p2)))
 
     # Radar variables
     n = len(radar_vars)
@@ -166,6 +238,7 @@ def main():
         im = ax.pcolormesh(dist2, alt2, vertical_slice(ds, ds[v], ii, jj), cmap=RADAR_CMAP, norm=norm,
                            shading='nearest')
         draw_isotherms(ax, dist2, alt2, T, args.isotherms)
+        draw_aircraft(ax, dist, track_alt)
         fig.colorbar(im, ax=ax, label=axis_label(v), pad=0.01, extend='both')
         ax.set_ylim(max(0., np.nanmin(alt2) - 0.2), args.hmax)
         ax.set_ylabel('Altitude (km)')
@@ -192,6 +265,7 @@ def main():
             m = vertical_slice(ds, ds.Contents.sel(hydrometeor=h), ii, jj)
             im = ax.pcolormesh(dist2, alt2, np.where(m > 0, m, np.nan), cmap=cmap, norm=norm, shading='nearest')
             draw_isotherms(ax, dist2, alt2, T, args.isotherms)
+            draw_aircraft(ax, dist, track_alt)
             ax.set_title(f'{HYDRO_NAMES.get(h, h)} ({h}), max {np.nanmax(m):.2f} g/m3', fontsize=10, loc='left')
             ax.set_ylim(max(0., np.nanmin(alt2) - 0.2), args.hmax)
         for ax in axs.ravel()[len(hyd):]:

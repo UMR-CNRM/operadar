@@ -34,9 +34,14 @@ The options of the configuration file are:
 The attenuation (`compute_attenuation = True`) is integrated **along the vertical** from `radar_altitude`, whatever
 `cnst_angle`: it is the attenuation seen by a vertically pointing radar (at the ground looking up, or airborne).
 Use `cnst_angle = 90` so that Zh, Zdr and Kdp are consistent with that geometry (with `cnst_angle = 0`, Zdr and Kdp
-are those of a horizontal beam). Examples: `configFiles/test_AROME_Wband_vertical.py` (radar at the ground) and
-`configFiles/test_AROME_Wband_EarthCARE.py` (spaceborne radar above the model top, looking down: the attenuation
-is integrated from the top of the model; the gases above it are neglected).
+are those of a horizontal beam). Examples:
+- `configFiles/test_AROME_Wband_BASTA.py`: radar at the ground looking up (BASTA at SIRTA, `radar_altitude` = 156 m);
+- `configFiles/test_AROME_Wband_RASTA.py`: airborne radar (RASTA, `radar_altitude` = flight altitude). The
+  attenuation is integrated from the aircraft downwards below it (nadir antenna) and upwards above it (zenith
+  antenna). operadar uses **one** radar altitude for the whole domain: for a real flight, run each level leg with
+  its own `radar_altitude` (and a subdomain around the leg);
+- `configFiles/test_AROME_Wband_EarthCARE.py`: spaceborne radar above the model top, looking down: the attenuation
+  is integrated from the top of the model; the gases above it are neglected.
 
 ### <a name="output-size"></a>Output file size
 

@@ -133,9 +133,18 @@ python plot_cross_section.py FILE --y 60 --vars Zh Zdr Kdp Rhohv --isotherms 0 -
 # W band, spaceborne radar (configFiles/test_AROME_Wband_EarthCARE.py), along an EarthCARE-like track:
 python plot_cross_section.py FILE --points 4.2 49.9 3.1 46.1 --vars Zh Zh_att Ah \
        --bounds Zh -35 25 5 --bounds Zh_att -35 25 5 --bounds Ah 0 10 1
+# W band, airborne radar (configFiles/test_AROME_Wband_RASTA.py), along a flight track:
+python plot_cross_section.py FILE --track tracks/RASTA_example_track.csv --vars Zh Zh_att Ah \
+       --bounds Zh -35 25 5 --bounds Zh_att -35 25 5 --bounds Ah 0 10 1
 ```
 Radar variables (and contents with `--contents`) along the line, isotherms 0, -20 and -40 °C, and a small map
-showing the line. Other positions: `--x KM`, `--ij I1 J1 I2 J2`. The default colour scales suit precipitation
+showing the line. Other positions: `--x KM`, `--ij I1 J1 I2 J2`, or `--track FILE` along a flight track.
+
+`--track FILE` follows a polyline of aircraft positions and draws the aircraft altitude on the sections. The file
+has the columns `lon lat alt_m` (or `time_s lon lat alt_m`), separated by commas or spaces, with `#` comment lines
+and an optional header line; example: `plot_tools/tracks/RASTA_example_track.csv` (a synthetic level flight at
+7 km). operadar computes the attenuation and the sensitivity with one radar altitude (`radar_altitude`, saved in
+the attributes of the output file): the script warns if the altitude of the track varies or differs from it. The default colour scales suit precipitation
 radars (Zh from 8 dBZ); `--bounds VAR MIN MAX STEP` (repeatable) changes the scale of a variable, e.g. for a
 cloud radar.
 
