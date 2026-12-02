@@ -46,6 +46,15 @@ mixed_phase_parametrization = 'Fw_posg'
 #                           and save the resultant netcdf (1 file/hydrometeor class)
 save_netcdf_single_hydrometeor = False
 
+# ----- Output file size
+#       full_precision_output = False (default): the values are rounded to a useful precision before compression,
+#       which makes the output files about 2.4 times smaller: contents and concentrations 3 significant digits,
+#       T, Zh, Zh_att 0.01, Zdr, Kdp 0.001, Rhohv 0.00001, Ah, Av 0.0001 dB/km. True keeps the float32 values.
+#       save_contents = False: the hydrometeor contents and concentrations are not saved (files about 1.7 times
+#       smaller; the plot tools that use the contents, e.g. plot_cross_section.py --contents, then do not work).
+full_precision_output = False
+save_contents = True
+
 # ----- Dual-pol variables to add in the output file : provide a list of at least one element 
 #                                                      in ['Zh','Zdr','Kdp','Rhohv', 'Ah', 'Av'] 
 dpol2add = ['Zh','Zdr','Kdp','Ah']

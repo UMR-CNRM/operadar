@@ -54,6 +54,23 @@ def test_template_has_every_configuration_option():
     assert keys - config_fields() == set(), "options of configFiles/template.py unknown to Config"
 
 
+@pytest.mark.parametrize("example", sorted(p.name for p in (ROOT / "configFiles").glob("test_*.py")))
+def test_example_configurations_follow_the_template(example):
+    """Each example is a copy of template.py with other values: same options in the same order, same comments
+    (after the header docstring). Comments at the end of a value line may differ."""
+    def options(text):
+        return re.findall(r"^(\w+)\s*=", text, flags=re.M)
+
+    def comments(text):
+        body = text.split('"""', 2)[-1]  # after the header docstring
+        return [line.strip() for line in body.splitlines() if line.lstrip().startswith("#")]
+
+    template = read(ROOT / "configFiles" / "template.py")
+    text = read(ROOT / "configFiles" / example)
+    assert options(text) == options(template), f"{example}: options differ from configFiles/template.py"
+    assert comments(text) == comments(template), f"{example}: comment lines differ from configFiles/template.py"
+
+
 def test_configuration_page_documents_every_option():
     documented = set(first_column_names("Simulation-configuration.md", "The options of the configuration file are:"))
     assert config_fields() - documented == set(), "add these options to docs/wiki/Simulation-configuration.md"
