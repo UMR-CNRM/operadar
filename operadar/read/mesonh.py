@@ -63,7 +63,8 @@ def read_mesonh(filePath:Path,
     mnh_file = Dataset(filePath,'r')
     if verbose : print('\t\tLoaded file in',round(tm.time()-deb,3),'seconds'); deb=tm.time()
     
-    readnc.check_variable_is_in_dataset(mnh_file)
+    readnc.check_mesonh_variables(mnh_file, hydrometeorMoments=hydrometeorMoments, real_case=real_case,
+                                  filePath=filePath)
     
     if subDomain != None :
         i_min, i_max, j_min, j_max = readnc.get_subdomain_indices(mnhFile=mnh_file,
@@ -79,6 +80,7 @@ def read_mesonh(filePath:Path,
                                      real_case=real_case,
                                      i_min=i_min, i_max=i_max,
                                      j_min=j_min, j_max=j_max,
+                                     filePath=filePath,
                                      )    
     if verbose : print('\t\tGot geometry in',round(tm.time()-deb,6),'seconds');deb=tm.time()
 

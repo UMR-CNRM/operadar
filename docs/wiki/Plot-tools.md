@@ -26,6 +26,8 @@ tables**. This page explains how to use them; all options are listed in
 | `plot_cross_section.py` | vertical cross-sections with isotherms |
 | `plot_compare_outputs.py` | differences between two outputs of the same model file |
 | `plot_max_over_time.py` | maximum over several times (swaths) with the cell contours |
+| `plot_profiles.py` | time-height plots of the vertical profiles of a MesoNH time series file |
+| `mesonh_rare.py` | reflectivity of the MesoNH profilers (RARE) recomputed species by species, compared with operadar |
 | `plot_tables_2D.py`, `plot_D_M_varpol_*.py`, `plot_theoretical_varpol.py` | lookup tables (see section 4) |
 
 # 2. CFADs as in David et al. (2025, AMT)
@@ -158,6 +160,33 @@ Statistics of B - A (mean, RMSE, correlation) for all points and by temperature 
 ice), scatter plots, maps of the column maximum of A, B and B - A, B - A as a function of temperature.
 If one output was computed on a subdomain (`subDomain`) and the other on the whole domain, the larger one
 is cut to the subdomain automatically; `--box LONMIN LONMAX LATMIN LATMAX` compares only a lon/lat box.
+
+### Vertical profiles over time: `plot_profiles.py`
+For the output of a MesoNH time series file (`*_profiles_*.nc`, see
+[Execution of operadar](https://github.com/UMR-CNRM/operadar/wiki/Execution-of-operadar)):
+```bash
+python plot_profiles.py ../operadarFiles/MesoNH/dpolvar_MesoNH_ICE3_Wband_profiles_20260108_1200-20260108_1800.nc
+python plot_profiles.py FILE --profilers Lannion Brest --vars Zh Zh_MesoNH Zh-Zh_MesoNH --zmax 8
+```
+One figure per profiler (`IMG/profiles/profiles_<profiler>.png`): time-height plots of the radar variables, of the
+reflectivities simulated by MesoNH (`Zh_MesoNH`, `Zh_att_MesoNH`) and of the differences with them.
+
+### Reflectivity of the MesoNH profilers: `mesonh_rare.py`
+MesoNH computes the reflectivity along its profilers (variables `RARE`, `RAREatt` of the time series files, kept
+by operadar as `Zh_MesoNH`, `Zh_att_MesoNH`) with its own method: Mie scattering by spheres whose diameter is the
+maximum dimension of the mass-size relation (density from the mass-size relation, Maxwell Garnett ice in air),
+at the wavelength of the RASTA cloud radar (3.154 mm, whatever the radar simulated by operadar), with
+|K|^2 = 0.93. `mesonh_rare.py` is a Python port of this computation (`SENSOR_RARE_COMPUTE`, MesoNH 6.0.1, ICE3):
+```bash
+python mesonh_rare.py ../modelFiles/MesoNH/ARP2KM_6H.1.SEG02.000.nc                 # check of the port
+python mesonh_rare.py ../modelFiles/MesoNH/ARP2KM_6H.1.SEG02.000.nc FILE --sample 20000   # FILE: W band output
+```
+It prints the recomputed RARE minus RARE of the file (a few thousandths of dB when `--lsnow-t` and `--cloud` are
+those of the simulation), and, with an operadar output of the same file, operadar minus MesoNH where one species
+gives more than 90 % of the reflectivity, with the |K|^2 of operadar brought to 0.93. On the example of
+`configFiles/test_MesoNH_profiles.py`: rain 0.0 dB, cloud water +0.5 dB, snow +1.7 dB (spheroids of the tables),
+pristine ice +4.6 dB in median and up to +18 dB for crystals larger than 1 mm (oriented plates seen face-on by
+operadar, spheres of the maximum dimension in MesoNH).
 
 ### Storm swaths: `plot_max_over_time.py`
 ```bash

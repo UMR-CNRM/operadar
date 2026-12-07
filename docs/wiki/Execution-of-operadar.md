@@ -14,8 +14,53 @@ Ready-to-use examples are provided in `./configFiles/`:
 | `test_AROME_Wband_RASTA.py` | AROME `.fa`, subdomain over the north-east of France | W band, airborne cloud radar at 7 km looking down and up (RASTA-like, -35 dBZ at 1 km), attenuation from the aircraft (`Zh_att`); example flight track `plot_tools/tracks/RASTA_example_track.csv` |
 | `test_AROME_Wband_EarthCARE.py` | AROME `.fa`, subdomain over the centre-east of France | W band, spaceborne cloud radar looking down from 393 km (EarthCARE-like): attenuation from the model top (`Zh_att`), sensitivity about -35 dBZ |
 | `test_MesoNH_Cband.py` | MesoNH `.nc`, subdomain around a cyclone near La Réunion | C band, horizontal beam at each grid point |
+| `test_MesoNH_profiles.py` | MesoNH time series file `.000.nc` (vertical profiles of the profilers, see below) | W band, cloud radar at the ground looking up, attenuation (`Zh_att`), comparison with the reflectivities of MesoNH |
 
 The paths in the configuration files (`./modelFiles/...`, `./operadarFiles/...`, `./tables_generator/tables/...`) are relative to the directory where operadar is launched: **run operadar from the root of the repository** (`cd $HOME/operadar`).
+
+
+# MesoNH files
+operadar reads the 3D fields of the MesoNH netCDF files of a simulation:
+* backup files (e.g. `HUM25.2.SEG07.001.nc`) and diagnostic files that contain the 3D mixing ratios;
+* output files of MesoNH 6 written without the boundary points (halo: one extra point on each side of the domain
+  and one level below the ground) and without the absorbing layer at the top (e.g. `HUM25.2.SEG07.OUT.004.nc`):
+  without `ZS` (orography), the orography is read in another file of the same simulation in the same folder
+  (same name up to the second dot, grid containing the grid of the file), otherwise the altitudes are the
+  heights above the ground (warning); without `RHOREFZ`, the dry air density is computed from the pressure,
+  temperature and water vapour; without `CIT`, the pristine ice concentration is 800 m<sup>-3</sup>;
+* time series files (`.000.nc`): vertical profiles of the profilers (see below).
+
+The altitude of the levels is that of MesoNH: its terrain-following levels (Gal-Chen and Somerville 1975 coordinate)
+follow the orography near the ground and become flat at the model top, Z = ZS + z (1 - ZS / ZTOP), z being the
+height of the level over a flat ground (variable `level`, centre of the grid cells).
+If variables needed by the configuration are missing, operadar stops at once with their list, e.g. for a
+diagnostic file written without the hydrometeors:
+```
+/!\ ERROR /!\ The MesoNH file ./modelFiles/MesoNH/ARP2KM_6H.1.SEG02.001diag.nc cannot be used: variables missing ...
+    RCT                       mixing ratio of cloud water
+    RRT                       mixing ratio of rain
+    ...
+  The file has no hydrometeor mixing ratio (RCT, RRT, RIT, RST, RGT...): it is probably a diagnostic file ...
+```
+
+# MesoNH time series files (vertical profiles)
+A MesoNH time series file (the `.000.nc` file of a segment, e.g. `ARP2KM_6H.1.SEG02.000.nc`) has no 3D field:
+it holds the time series of the virtual profilers of the simulation (group `Profilers`: one subgroup per profiler,
+with the variables on the model levels at each output time). operadar recognizes this type of file (group
+`Profilers`, no 3D field) and simulates the radar variables **along the vertical profiles of all the profilers, at
+every time of the file**, with the same options as for a 3D file:
+```
+$ python -m operadar ARP2KM_6H.1.SEG02.000.nc test_MesoNH_profiles
+```
+* Output: one file `dpolvar_MesoNH_<scheme>_<band>band_profiles_<first time>-<last time>.nc` with the variables
+  (profiler, time, level), the altitude of the levels `Alt` (profiler, level), the latitude and longitude of the
+  profilers, and the temperature, contents and concentrations of the profiles.
+* The reflectivities simulated by MesoNH along the profiles (`RARE`, `RAREatt`, with the radar of the MesoNH
+  configuration) are added as `Zh_MesoNH` and `Zh_att_MesoNH`, for comparison.
+* The radar looks along `cnst_angle` at each point (90: vertically pointing radar; the sensitivity and the
+  attenuation then use the range from `radar_altitude`). `subDomain`, `radarloc`, `--append` and
+  `save_netcdf_single_hydrometeor` are not used.
+* Time-height plots: `plot_tools/plot_profiles.py` (see [Plot tools](https://github.com/UMR-CNRM/operadar/wiki/Plot-tools)).
 
 # Activate your environment
 See the [Installation tutorial](https://github.com/UMR-CNRM/operadar/wiki/Installation-tutorial) section. If not already activated, run :

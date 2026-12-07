@@ -23,7 +23,7 @@ Option & Default & Description \\
 \option{output_filePath}{required}{Folder of the output files, e.g.\ \code{"./operadarFiles/AROME/"}.}
 \option{path_tables}{required}{Folder of the lookup tables, e.g.\ \code{"./tables_generator/tables/David2026PhD/"}
   (section~\ref{sec:tables}; snow research tables: section~\ref{sec:snow}).}
-\option{model}{required}{\code{'Arome'} or \code{'MesoNH'}.}
+\option{model}{required}{\code{'Arome'} or \code{'MesoNH'}. Meso-NH: backup, diagnostic and output files (output files written without the boundary points: the orography is read in a file of the same simulation), and time series files (section~\ref{sec:profiles}); if variables are missing, operadar stops with their list.}
 \option{real_case}{required}{\code{True}, or \code{False} for Meso-NH idealized cases.}
 \option{subDomain}{required}{\code{[lon_min,lon_max,lat_min,lat_max]} (real case), \code{[i_min,i_max,j_min,j_max]}
   (idealized case) or \code{None} (all the points). Large domains may not fit in memory.}

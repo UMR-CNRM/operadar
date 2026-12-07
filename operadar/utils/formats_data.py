@@ -27,16 +27,29 @@ def format_temporal_variable(filePath:Path,
         epygram_file.close()
         return Timestamp(date_time_file)
     elif model_type=='MesoNH' and real_case :
-        epygram.init_env()
-        epygram_file = epygram.formats.resource(filename=filePath, openmode = 'r',fmt='netCDFMNH') 
-        field = epygram_file.readfield('ZWS')
-        date_time_file = field.validity.get()
-        epygram_file.close()
-        return Timestamp(date_time_file)
+        return mesonh_date_time(filePath)
     elif model_type=='MesoNH' and not real_case :
         mnh_file = Dataset(filePath,'r')
         date_time_file = mnh_file.variables['time'][:]
         return date_time_file[0]
+
+
+
+def mesonh_date_time(filePath:Path) -> Timestamp:
+    """Date and time of a MesoNH file: variable time (with its units, 'seconds since ...'), or the validity of
+    the field ZWS read with epygram for files without this variable."""
+    from netCDF4 import num2date
+    with Dataset(filePath, 'r') as mnh_file:
+        if 'time' in mnh_file.variables and hasattr(mnh_file.variables['time'], 'units'):
+            time = mnh_file.variables['time']
+            value = num2date(time[:], time.units, getattr(time, 'calendar', 'standard'))[0]
+            return Timestamp(str(value))
+    epygram.init_env()
+    epygram_file = epygram.formats.resource(filename=filePath, openmode = 'r',fmt='netCDFMNH')
+    field = epygram_file.readfield('ZWS')
+    date_time_file = field.validity.get()
+    epygram_file.close()
+    return Timestamp(date_time_file)
 
 
 
@@ -90,3 +103,10 @@ def define_output_path(out_dir_path:str,
     else :
         outName = f"dpolvar_{model}_{scheme}_{radar_band}band_{int(temporal_variable)}"
     return Path(os.path.join(out_dir_path,outName))
+
+
+
+def define_profiles_output_path(out_dir_path:str, model:str, scheme:str, radar_band:str, times) -> Path:
+    """Output path of the vertical profiles of a time series file: first and last times of the file."""
+    period = f"{times[0].strftime('%Y%m%d_%H%M')}-{times[-1].strftime('%Y%m%d_%H%M')}"
+    return Path(os.path.join(out_dir_path, f"dpolvar_{model}_{scheme}_{radar_band}band_profiles_{period}"))

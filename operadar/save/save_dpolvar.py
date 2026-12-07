@@ -52,6 +52,37 @@ def used_K2(config):
 
 
 
+def global_attributes(config, horizontal_resolution) -> dict:
+    """Global attributes of the output files: options of the simulation."""
+    save_contents = getattr(config, 'save_contents', True)
+    full_precision = getattr(config, 'full_precision_output', False)
+    attributes = dict(horizontal_resolution = horizontal_resolution,
+                      model = config.model,
+                      microphysics = config.microphysics_scheme,
+                      radar_band = config.radar_band,
+                      # |K|^2 of the radar constant (radar_K2 = None: conventional value of the band)
+                      radar_K2 = used_K2(config),
+                      mixed_phase_type = config.mixed_phase_parametrization,
+                      radar_location = str(config.radarloc),
+                      scattering_method = config.scattering_method,
+                      # lookup tables: configuration = name of the table folder (David2026PhD, David2025AMT...)
+                      tables_configuration = Path(str(config.path_tables)).name,
+                      tables_path = str(config.path_tables),
+                      sensitivity_threshold = str(getattr(config, 'sensitivity_threshold', True)),
+                      output_precision = 'full (float32)' if full_precision else
+                          'rounded: ' + ', '.join(f'{v} {n} {k}' for v, (k, n) in OUTPUT_PRECISION.items()),
+                      contents_saved = str(save_contents),
+                      # geometry of a vertically pointing radar (attenuation and sensitivity)
+                      cnst_angle = float(config.cnst_angle) if getattr(config, 'cnst_angle', None) is not None else 'None',
+                      radar_altitude = float(getattr(config, 'radar_altitude', 0.) or 0.),
+                      compute_attenuation = str(getattr(config, 'compute_attenuation', False)),
+                      Zmin_1km = str(getattr(config, 'Zmin_1km', None)),
+                      )
+    attributes.update({f'{key}_moment':value for key,value in config.hydrometeors_moments.items()})
+    return attributes
+
+
+
 def save_netcdf(X:np.ndarray,
                  Y:np.ndarray,
                  Z:np.ndarray,
@@ -94,7 +125,7 @@ def save_netcdf(X:np.ndarray,
         contents = np.array([contentsDict[hydromet]*1000 for hydromet in hydromet_list]).astype('f4') # from kg/m3 to g/m3
         concentrations = np.array([concentrationsDict[hydromet] for hydromet in hydromet_list]).astype('f4')
         dataset_variables = dict(Contents = (["hydrometeor","level","y","x"],contents, {"units": "g/m3"}),
-                                 Concentrations = (["hydrometeor","level","y","x"],concentrations, {"units": "kg^-1"}),
+                                 Concentrations = (["hydrometeor","level","y","x"],concentrations, {"units": "m-3"}),
                                  **dataset_variables)
     dataset_variables = add_dualPol_variables(ds_variables=dataset_variables,
                                               dpolDict=dpolDict,
@@ -111,30 +142,7 @@ def save_netcdf(X:np.ndarray,
                                                   lon=lon,
                                                   real_case=config.real_case,
                                                   )
-    dataset_attributes = dict(horizontal_resolution = int(Y[1]-Y[0]),
-                              model = config.model,
-                              microphysics = config.microphysics_scheme,
-                              radar_band = config.radar_band,
-                              # |K|^2 of the radar constant (radar_K2 = None: conventional value of the band)
-                              radar_K2 = used_K2(config),
-                              mixed_phase_type = config.mixed_phase_parametrization,
-                              radar_location = str(config.radarloc),
-                              scattering_method = config.scattering_method,
-                              # lookup tables: configuration = name of the table folder (David2026PhD, David2025AMT...)
-                              tables_configuration = Path(str(config.path_tables)).name,
-                              tables_path = str(config.path_tables),
-                              sensitivity_threshold = str(getattr(config, 'sensitivity_threshold', True)),
-                              output_precision = 'full (float32)' if full_precision else
-                                  'rounded: ' + ', '.join(f'{v} {n} {k}' for v, (k, n) in OUTPUT_PRECISION.items()),
-                              contents_saved = str(save_contents),
-                              # geometry of a vertically pointing radar (attenuation and sensitivity)
-                              cnst_angle = float(config.cnst_angle) if getattr(config, 'cnst_angle', None) is not None else 'None',
-                              radar_altitude = float(getattr(config, 'radar_altitude', 0.) or 0.),
-                              compute_attenuation = str(getattr(config, 'compute_attenuation', False)),
-                              Zmin_1km = str(getattr(config, 'Zmin_1km', None)),
-                              )
-    dataset_attributes.update({f'{key}_moment':value for key,value in config.hydrometeors_moments.items()})
-        
+    dataset_attributes = global_attributes(config, horizontal_resolution=int(Y[1]-Y[0]))
     ds=xr.Dataset(data_vars = dataset_variables,
                   coords = dataset_coordinates,
                   attrs=dataset_attributes,
@@ -154,6 +162,54 @@ def save_netcdf(X:np.ndarray,
         raise SystemExit(disk_full_message(error, outfile.with_suffix(".nc")))
     ds.close() ; del ds
     print("Model and dpol variables saved at :",outfile.with_suffix('.nc'))
+
+
+
+def save_profiles_netcdf(profiles, dpolDict:dict[str,np.ndarray], outfile:Path, config):
+    """Save the radar variables simulated along the vertical profiles of a MesoNH time series file
+    (operadar/read/mesonh_profiles.py) in a netcdf file: variables (profiler, time, level), plus the contents,
+    concentrations and temperature of the profiles, and the reflectivities simulated by MesoNH (Zh_MesoNH and
+    Zh_att_MesoNH: variables RARE and RAREatt of the file) when they are in the file."""
+    to_out = lambda field: np.transpose(field, (1, 2, 0)).astype('f4')   # (level, profiler, time) -> (profiler, time, level)
+    dims = ["profiler", "time", "level"]
+    hydromet_list = list(profiles.M.keys())
+    save_contents = getattr(config, 'save_contents', True)
+    full_precision = getattr(config, 'full_precision_output', False)
+    variables = dict(T = (dims, to_out(profiles.Tc), {"units": "°C"}))
+    if save_contents :
+        variables['Contents'] = (["hydrometeor"]+dims, np.array([to_out(profiles.M[h]*1000) for h in hydromet_list]),
+                                 {"units": "g/m3"})
+        variables['Concentrations'] = (["hydrometeor"]+dims, np.array([to_out(profiles.Nc[h]) for h in hydromet_list]),
+                                       {"units": "m-3"})
+    units = {'Zh': 'dBZ', 'Zdr': 'dB', 'Kdp': '°/km', 'Rhohv': '1', 'Ah': 'dB/km', 'Av': 'dB/km', 'Zh_att': 'dBZ'}
+    for var in config.dpol2add :
+        variables[var] = (dims, to_out(dpolDict[var]), {"units": units[var]})
+    for var, field in profiles.extra.items():
+        if np.isfinite(field).any():
+            variables[var] = (dims, to_out(field), {"units": "dBZ", "comment":
+                              "reflectivity simulated by MesoNH along the profiles (variables RARE, RAREatt), "
+                              "with the radar of the MesoNH configuration"})
+    coordinates = dict(profiler = (["profiler"], profiles.names),
+                       time = (["time"], profiles.times.values),
+                       level = (["level"], np.arange(profiles.Tc.shape[0]).astype('i4')),
+                       hydrometeor = (["hydrometeor"], hydromet_list),
+                       lat = (["profiler"], profiles.lat.astype('f4')),
+                       lon = (["profiler"], profiles.lon.astype('f4')),
+                       # the altitude of the levels does not depend on time
+                       Alt = (["profiler","level"], profiles.Alt[:, :, 0].T.astype('f4'), {"units": "m"}),
+                       )
+    attributes = global_attributes(config, horizontal_resolution='None (vertical profiles)')
+    attributes['content'] = 'vertical profiles of a MesoNH time series file (group Profilers)'
+    ds = xr.Dataset(data_vars=variables, coords=coordinates, attrs=attributes)
+    check_disk_space(output_dir=outfile.parent, n_points=int(np.prod(profiles.Tc.shape)))
+    try:
+        ds.to_netcdf(outfile.with_suffix(".nc"), engine="netcdf4", format="NETCDF4",
+                     encoding=output_encoding(ds, full_precision=full_precision))
+    except OSError as error:
+        outfile.with_suffix(".nc").unlink(missing_ok=True)
+        raise SystemExit(disk_full_message(error, outfile.with_suffix(".nc")))
+    ds.close()
+    print("Profiles of the dpol variables saved at :", outfile.with_suffix('.nc'))
 
 
 
