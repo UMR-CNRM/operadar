@@ -1,3 +1,5 @@
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 """Integrated impact of canting=orient (orientation averaging, valid at any elevation) vs canting=analyt
 (Ryzhkov et al. 2011 eq. 20, low elevation only) for the David2026PhD C-band configuration."""
 import sys, math

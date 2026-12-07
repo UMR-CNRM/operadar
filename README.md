@@ -70,5 +70,5 @@ Before making changes to the project, you should create a new branch and check i
 To ask for integration of your modifications, please open a pull request following https://docs.github.com/en/get-started/exploring-projects-on-github/contributing-to-a-project#making-a-pull-request.
 
 # License
-This software is governed by the open-source CeCILL-C license under French law, cf. LICENSE.txt. Downloading and using this code means that you have had knowledge of the CeCILL-C license and that you accept its terms.
+Copyright © 2018-2026 Météo-France and CNRS (CNRM). This software is governed by the open-source CeCILL-C license under French law, cf. [LICENCE.txt](LICENCE.txt); authors, contributors and third-party code are listed in [NOTICE.md](NOTICE.md), and how to cite operadar in [CITATION.cff](CITATION.cff). Downloading and using this code means that you have had knowledge of the CeCILL-C license and that you accept its terms.
 

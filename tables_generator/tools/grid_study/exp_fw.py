@@ -1,3 +1,5 @@
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 """Experiment 3: liquid-fraction step of wet graupel (operadar interpolates linearly in Fw). Reference step 0.01 (Fwstep is read as F4.2: 0.025 would become 0.03)."""
 import json, sys
 from study import *

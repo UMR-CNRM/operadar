@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 
 import math
 import time as tm
@@ -13,6 +15,7 @@ from operadar.save.save_dpolvar import save_netcdf
 from operadar.utils.masking import mask_hydrometeor
 from operadar.utils.make_links import link_keys_with_available_hydrometeors
 from operadar.read.interpolate_tables import hypercube_interpolation
+from operadar.radar.dielectric_factor import radar_constant
 
 
 def compute_dualpol_variables(temperature: np.ndarray,
@@ -91,6 +94,7 @@ def compute_dualpol_variables(temperature: np.ndarray,
             columns_to_retrieve=columns_to_retrieve,
             hydrometeorMoments=config.hydrometeors_moments,
             micro=config.microphysics_scheme,
+            K2=getattr(config, 'radar_K2', None),
         )
 
         if initialize_dict == 0:
@@ -153,6 +157,7 @@ def compute_scatcoeffs_single_hydrometeor(hydrometeor:str,
                                           columns_to_retrieve:List[str],
                                           hydrometeorMoments:dict[str,int],
                                           micro:str,
+                                          K2:float=None,
                                         ) -> dict[str,np.ndarray]:
     """Compute radar scattering coefficients for a single hydrometeor class."""
 
@@ -184,7 +189,7 @@ def compute_scatcoeffs_single_hydrometeor(hydrometeor:str,
     # Compute dualpol variables from scattering coefficients
     dpolDict_h = dpol_var_from_scatcoefs(wavelength=tables_dict['LAM'][hydrometeor],
                                          interpolated_from_table=fields3D_from_table,
-                                         dpol2add=dpol2add,Tc=Tc_temp,
+                                         dpol2add=dpol2add,K2=K2,
                                          )
     del fields3D_from_table
     del elev_temp, Tc_temp, content_temp, Fw_temp, concentration_temp
@@ -196,18 +201,16 @@ def compute_scatcoeffs_single_hydrometeor(hydrometeor:str,
 def dpol_var_from_scatcoefs(wavelength:float,
                             interpolated_from_table:dict,
                             dpol2add:list,
-                            Tc:np.ndarray,
+                            K2:float=None,
                             ) -> dict[str,np.ndarray]:
-    """Compute linear polarimetric variables."""
-    wavelength=wavelength*1e-3
+    """Compute linear polarimetric variables. wavelength in mm; K2: |K|^2 of the radar constant
+    (None: conventional value of the radar band, see radar/dielectric_factor.py)."""
     temp_dict = {}
-    radar_constant=compute_radar_constant(radar_wavelength=wavelength,temperature=Tc)         
+    radar_cnst = radar_constant(wavelength_mm=wavelength, K2=K2)
     if "Zh" in dpol2add or "Zdr" in dpol2add :
-        #temp_dict["Zhhlin"]= ((1e3*wavelength)**4./(math.pi**5.*0.93))*interpolated_from_table['sighh']
-        temp_dict["Zhhlin"]= radar_constant*interpolated_from_table['sighh']
+        temp_dict["Zhhlin"]= radar_cnst*interpolated_from_table['sighh']
     if "Zdr" in dpol2add :
-        #temp_dict["Zvvlin"]=((1e3*wavelength)**4./(math.pi**5.*0.93))*interpolated_from_table['sigvv']
-        temp_dict["Zvvlin"]= radar_constant*interpolated_from_table['sigvv']
+        temp_dict["Zvvlin"]= radar_cnst*interpolated_from_table['sigvv']
     if "Kdp" in dpol2add :
         temp_dict["Kdp"] = interpolated_from_table['kdp']
     if "Rhohv" in dpol2add :
@@ -267,28 +270,3 @@ def linear_to_dBZ(Z:np.ndarray) -> np.ndarray:
     Ztemp[Z == 0.] = -999.
     Ztemp[Z < 0.] = -9999.
     return Ztemp
-
-
-
-def compute_radar_constant(radar_wavelength:float,temperature):
-    """Water complex dielectric function (Liebe et al., 1991)
-    NOTE : electromagnetic fields in exp(-i*omega*t), i.e. Im(epsw)>=0
-
-    Args:
-        radar_wavelength (float): provided in mm
-        temperature (): in °C
-    """
-    frequency = 299792458/radar_wavelength*1e-3  # Hz
-    
-    theta = 1.0 - 300.0 / (273.15+temperature) # eq.1 Liebe
-    static_permittivity = 77.66 - 103.3 * theta # eq.1 Liebe
-    high_freq_cnst = 0.066 * static_permittivity # eq.2a Liebe
-    relaxation_freq = (20.27 + 146.5 * theta + 314.0 * theta**2) * 1e9 # eq.2a Liebe
-
-    eps_water = high_freq_cnst + (static_permittivity - high_freq_cnst) / (1.0 - 1j*frequency / relaxation_freq) # eq.2 Liebe
-    dielectric_factor = np.sqrt(eps_water).real
-    
-    k2 = ((dielectric_factor**2 - 1.0) / (dielectric_factor**2 + 2.0))**2 
-    radar_cnst = (1e12 * radar_wavelength**4) / (k2 * (np.pi**5))
-    
-    return radar_cnst

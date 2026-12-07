@@ -1,3 +1,5 @@
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 """Experiment: elevation step. Reference = 0 to 90 deg every 5 deg; candidates 10, 15, 30, 45 deg, emulating
 operadar's linear interpolation in elevation (on the linear coefficients, as for the other axes)."""
 import json, sys, pickle

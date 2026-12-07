@@ -1,0 +1,61 @@
+\section{Recommended options by use case}\label{sec:recommendations}
+
+Start from \code{configFiles/template.py} (or the closest example of \code{configFiles/}) and change the options
+below; the options not listed keep the values of the template. \code{path_tables} is given as the name of the
+folder of \code{tables_generator/tables/}. The same recommendations are on the \wiki{Recommended-options}.
+
+\begin{tipbox}[How to choose]
+\begin{itemize}[leftmargin=*]
+\item \textbf{Weather radar (L to X bands)}: the default tables \code{David2026PhD} and the PSDs of the scheme are
+      the baseline.
+\item \textbf{Cloud radar (Ka, W bands)}: the default tables can be used, but the snow is the main uncertainty:
+      the soft spheroids of the tables do not represent well the backscattering of large snowflakes at these
+      frequencies. Interpret the \Zh{} of large snow contents with care.
+\item \textbf{Snow}: run the same case with several \code{snow_psd} to see the sensitivity to the snow PSD.
+\item Each card gives the options to change in the template; the colour gives the family of use cases.
+\end{itemize}
+\end{tipbox}
+
+\usecasegroup{Weather radars}{opblue}
+
+\usecase{Ground-based weather radar, C band (operational baseline)}{path_tables=David2026PhD; microphysics_scheme='ICE3'; snow_psd=None; mixed_phase_parametrization='Fw_posg'; radar_band='C'; cnst_angle=0; dpol2add=['Zh','Zdr','Kdp','Rhohv']; sensitivity_threshold=True; radar_K2=None}{The default
+tables and the PSDs of the scheme. Same options at S and X bands (\code{radar_band}). Set \code{Zmin_1km} to the
+sensitivity of the radar if it is known. With Meso-NH, \code{radarloc} simulates the beam geometry of a radar.}
+
+\usecase{Reproducing David et al. (2025)}{path_tables=David2025AMT; radar_band='C'}{The configuration of
+the paper (no canting, spherical pristine ice), C band only. Use the microphysics options of the simulations of
+the paper (ICE3 or LIMA).}
+
+\usecase{AROME with the ICJW scheme}{microphysics_scheme='ICJW'; snow_psd=None}{ICJW is ICE3 with the
+Wurtz et al.\ (2023) snow PSD: operadar reads the snow tables \code{TmatCoefInt_ICE3-W23_1M_<band>ss.nc} (make them
+with \code{--snow-psd W23}). Same with \code{'LIMC'} for LIMA.}
+
+\usecase{LIMA two moments with hail}{microphysics_scheme='LIMA'; hydrometeors_moments={'cc':2,'rr':2,'ii':2,'ss':1,'gg':1,'hh':1,'wg':1,'wh':1}; mixed_phase_parametrization='Fw_posg'; radar_band='C'}{Rain, cloud water
+and pristine ice with their concentrations; hail and wet hail (L, S, C, X bands only).}
+
+\usecasegroup{Snow}{opgreen}
+
+\usecase{Sensitivity to the snow PSD}{snow_psd='F07ML'}{Run the same case with \code{snow_psd = None},
+\code{'W23'} and \code{'F07ML'}: the snow PSD can change the snow \Zh{} by several dB. The tables of the options must
+be in \code{path_tables} (made with \code{--snow-psd}).}
+
+\usecasegroup{Cloud radars}{oporange}
+
+\usecase{Ground-based W-band cloud radar}{path_tables=David2026PhD; radar_band='W'; cnst_angle=90; dpol2add=['Zh','Ah']; compute_attenuation=True; radar_altitude=156.0; Zmin_1km=-50.0; radar_K2=None}{Vertically
+pointing radar at the ground (BASTA-like, example \code{test_AROME_Wband_BASTA.py}; set \code{radar_altitude} and
+\code{Zmin_1km} of your radar). The snow \Zh{} of large contents is uncertain at W band (see
+section~\ref{sec:snow}).}
+
+\usecase{Airborne W-band cloud radar}{path_tables=David2026PhD; radar_band='W'; cnst_angle=90; dpol2add=['Zh','Ah']; compute_attenuation=True; radar_altitude=7000.0; Zmin_1km=-35.0}{Radar
+on an aircraft looking down and up (RASTA-like, \code{test_AROME_Wband_RASTA.py}): one radar altitude per run, run
+each level leg with its altitude and a subdomain around it.}
+
+\usecase{Spaceborne W-band cloud radar (EarthCARE)}{path_tables=David2026PhD; radar_band='W'; cnst_angle=90; dpol2add=['Zh','Ah']; compute_attenuation=True; radar_altitude=393000.0; Zmin_1km=-87.0}{Radar
+looking down from the orbit (\code{test_AROME_Wband_EarthCARE.py}): the attenuation is integrated from the model
+top; $-87$\,dBZ at 1\,km is about $-35$\,dBZ at 393\,km.}
+
+\usecasegroup{Satellite and radiative transfer}{oppurple}
+
+\usecase{Comparison with RTTOV-SCATT or satellite products}{snow_psd='F07ML'}{The Field et al.\ (2007)
+mid-latitude snow PSD of RTTOV-SCATT and ARTS (here with the ICE3 snow mass-size relation and the snow particles of
+the tables).}

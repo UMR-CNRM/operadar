@@ -8,6 +8,10 @@ It is adapted to read AROME and MesoNH atmospheric model files, and the availabl
 
 OPERADAR is used for research applications, mainly for the evaluation of AROME and MesoNH microphysics schemes in the polarimetric radar space.
 
+# Documentation
+* This wiki: [Installation](https://github.com/UMR-CNRM/operadar/wiki/Installation-tutorial), [Simulation configuration](https://github.com/UMR-CNRM/operadar/wiki/Simulation-configuration) (all the options), [Execution](https://github.com/UMR-CNRM/operadar/wiki/Execution-of-operadar), [Recommended options by use case](https://github.com/UMR-CNRM/operadar/wiki/Recommended-options) (including the snow options), [Lookup tables](https://github.com/UMR-CNRM/operadar/wiki/Generation-of-the-lookup-tables), [Plot tools](https://github.com/UMR-CNRM/operadar/wiki/Plot-tools).
+* The complete user and reference documentation (how operadar works, all the options, snow PSD and scattering methods, radar constant, recommended options): [PDF](https://raw.githubusercontent.com/wiki/UMR-CNRM/operadar/operadar_documentation.pdf), built from the LaTeX source `docs/latex/` of the repository. The wiki and the PDF are checked against the code and against each other by `tests/test_docs.py`.
+
 # OPERADAR in a glimpse
 ###  INPUTs
 To work properly `operadar` requires the following elements or files : 
@@ -35,14 +39,14 @@ comparison of two runs, storm swaths), see [Plot tools](https://github.com/UMR-C
 ### Available radar bands :satellite: 
 | Name | Wavelength | Frequency |
 |:----:|:----------:|:---------:|
-|`W`| 3.16 mm | 95 GHz | 
-|`Ka`| 8.40 mm | 35,75 GHz |
-|`K`| 15.0 mm | 20 GHz |
-|`Ku`| 20.0 mm | 15 GHz |
-|`X`| 31.9 mm | 9,4 GHz | 
-|`C`| 53.2 mm | 5,638 GHz |
-|`S`| 106.2 mm | 2,824 GHz |
-|`L`| 190.4 mm | 1.57542 GHz |
+|`W`| 3.15 mm | 95.2 GHz |
+|`Ka`| 8.4 mm | 35.7 GHz |
+|`K`| 15.0 mm | 20.0 GHz |
+|`Ku`| 20.0 mm | 15.0 GHz |
+|`X`| 31.9 mm | 9.40 GHz |
+|`C`| 53.2 mm | 5.64 GHz |
+|`S`| 106.2 mm | 2.82 GHz |
+|`L`| 190.4 mm | 1.57 GHz |
 
 ### Available hydrometeor types :snowflake:
 | Shortcut | Corresponding type |

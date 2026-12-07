@@ -1,0 +1,109 @@
+% OPERADAR user and reference documentation.
+% Build: tectonic docs/latex/operadar_documentation.tex  (or latexmk -pdf, or pdflatex twice)
+% The most important parts (configuration options, radar constant, sensitivity, snow options, recommended options)
+% are also on the wiki (docs/wiki/): tests/test_docs.py checks that both say the same as the code.
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\PassOptionsToPackage{obeyspaces,spaces}{url}
+\usepackage{hyperref}
+\usepackage{xltabular}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage[table]{xcolor}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{listings}
+\usepackage{caption}
+\captionsetup[figure]{font=small,justification=raggedright,singlelinecheck=false}
+\usepackage{etoolbox}
+
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+
+\input{operadar_style}
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+
+% \code{...}: code, file names (typewriter, may break after / _ . , ; =)
+\DeclareUrlCommand\code{\urlstyle{tt}}
+% \capcode{...}: same in captions (robust)
+\DeclareRobustCommand\capcode[1]{\texttt{\detokenize{#1}}}
+\makeatletter\g@addto@macro\UrlBreaks{\do\_\do\;\do\=\do\,}\makeatother
+% --- macros read by tests/test_docs.py: keep their form ---------------------------------------------------
+% \option{name}{default}{description}: one configuration option (one row of the option tables)
+\newcommand{\option}[3]{\code{#1} & \code{#2} & #3 \\}
+% \kband{bands}{|K|^2}: conventional |K|^2 of the radar constant
+\newcommand{\kband}[2]{#1 & #2 \\}
+% \zminband{bands}{Zmin at 1 km}: default minimum detectable reflectivity
+\newcommand{\zminband}[2]{#1 & #2 \\}
+% \usecase{title}{options}{explanation}: recommended options for a use case (same as the wiki page
+% Recommended-options)
+% (layout: card of the colour of the current \usecasegroup, see operadar_style.tex)
+\newcommand{\usecase}[3]{\begin{tcolorbox}[opbox=usecasecolor, title={#1}, breakable=false]
+  {\small\raggedright\def\usecasesep{}\forsemicolonlist{\usecaseoption}{#2}\par}\smallskip#3\end{tcolorbox}}
+% ---------------------------------------------------------------------------------------------------------
+\newcommand{\Zh}{$Z_H$}
+\newcommand{\Zdr}{$Z_{DR}$}
+\newcommand{\Kdp}{$K_{DP}$}
+\newcommand{\rhohv}{$\rho_{HV}$}
+\newcommand{\wiki}[1]{\href{https://github.com/UMR-CNRM/operadar/wiki/#1}{wiki page \emph{#1}}}
+
+\author{Clotilde AUGROS - CNRM (Météo-France, CNRS)}
+
+\begin{document}
+\pagenumbering{Alph}
+\begin{titlepage}
+\begin{tikzpicture}[remember picture, overlay]
+  \fill[opblue] (current page.north west) rectangle ([yshift=-10.5cm]current page.north east);
+  \fill[opsky] ([yshift=-10.5cm]current page.north west) rectangle ([yshift=-10.8cm]current page.north east);
+  % radar beam: concentric arcs from a radar at the lower right of the banner
+  \begin{scope}[shift={([xshift=-3.2cm,yshift=-9.2cm]current page.north east)}]
+    \foreach \r/\c in {1.2/oporange, 2.2/opsky, 3.2/opgreen, 4.2/oporange!70, 5.2/opsky!70}
+      \draw[\c, line width=2.2pt, line cap=round] (100:\r) arc (100:160:\r);
+    \fill[white] (0,0) circle (3pt);
+  \end{scope}
+  \node[anchor=north west, text=white, align=left, font=\sffamily] at ([xshift=2.2cm,yshift=-3.2cm]current page.north west)
+    {{\fontsize{46}{50}\selectfont\bfseries OPERADAR}\\[10pt]
+     {\Large Observation oPErator for polarimetric RADAR}\\[22pt]
+     {\large User and reference documentation}};
+  \node[anchor=south west, align=left, font=\sffamily, text=opdark] at ([xshift=2.2cm,yshift=2.4cm]current page.south west)
+    {{\large Clotilde AUGROS}\\[2pt] CNRM (Météo-France, CNRS)\\[10pt]
+     {\color{opblue}\bfseries Version 1.0.1 \enspace\textbullet\enspace December 2026}};
+\end{tikzpicture}
+\vspace*{10.6cm}
+
+\begin{tcolorbox}[opbox=opblue, title={About this document}]
+OPERADAR computes synthetic dual-polarization radar variables (\Zh, \Zdr, \Kdp, \rhohv, specific attenuations
+$A_H$, $A_V$) from the 3D fields of the AROME and Meso-NH models, with lookup tables of scattering coefficients
+computed by the T-matrix method for the hydrometeors of the ICE3 and LIMA microphysics schemes. This document
+describes how operadar works, all its options (configuration file, lookup tables, snow options), and gives
+recommended options for the main use cases. The most important parts are also on the wiki
+(\url{https://github.com/UMR-CNRM/operadar/wiki}); both are kept consistent with the code by the tests of
+the repository (\code{tests/test_docs.py}).
+\end{tcolorbox}
+\end{titlepage}
+\pagenumbering{arabic}
+
+\tableofcontents
+\newpage
+
+\input{sections/overview}
+\input{sections/installation}
+\input{sections/configuration}
+\input{sections/radar_constant}
+\input{sections/tables}
+\input{sections/snow}
+\input{sections/recommendations}
+\input{sections/outputs}
+\input{sections/references}
+
+\end{document}

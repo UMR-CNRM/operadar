@@ -1,3 +1,5 @@
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 """Experiment 2: temperature step, emulating operadar's linear interpolation in Tc from a coarser grid."""
 import json, sys
 from study import *

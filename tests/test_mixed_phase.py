@@ -1,3 +1,5 @@
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 """Tests of the mixed-phase parametrizations (operadar/microphysics/mixed_phase.py).
 
 Run from the repository root: pytest tests/test_mixed_phase.py

@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 """The documentation (docs/wiki/, published as the GitHub wiki, and the README files) must stay consistent with
 the code: configuration options, operadar() arguments, example configurations, files and scripts named in the
 pages, links between wiki pages and supported Python versions. When one of these tests fails after a code
 change, update the page named in the message."""
+import ast
 import inspect
 import re
 import tomllib
@@ -170,3 +173,127 @@ def test_installation_page_gives_the_supported_python_versions():
     text = read(WIKI / "Installation-tutorial.md")
     assert f"Python {' or '.join(versions)}" in text, f"Installation-tutorial.md should say Python {' or '.join(versions)}"
     assert f"Python {first_unsupported} is not supported" in text
+
+
+# ----------------------------------------------------------------------------------------------------------
+# LaTeX documentation (docs/latex/, PDF published with the wiki) <-> code <-> wiki
+# ----------------------------------------------------------------------------------------------------------
+LATEX = ROOT / "docs" / "latex"
+LATEX_FILES = sorted(LATEX.rglob("*.tex"))
+LATEX_TEXT = re.sub(r"(?<!\\)%.*", "", "\n".join(read(p) for p in LATEX_FILES))   # without the comments
+# table folders named in the documentation: the predefined configurations
+TABLE_FOLDERS = {"David2026PhD", "David2025AMT"}
+SCHEMES = {"ICE3", "ICJW", "LIMA", "LIMC"}
+BANDS = ("L", "S", "C", "X", "Ku", "K", "Ka", "W")
+
+
+def latex_macro(name, nargs, text=LATEX_TEXT):
+    """Arguments of each call of the LaTeX macro \\name (balanced braces), skipping its \\newcommand."""
+    calls = []
+    for m in re.finditer(r"\\" + name + r"(?![A-Za-z])", text):
+        if text[m.end()] != "{" or text[:m.start()].endswith("\\newcommand{"):
+            continue
+        i, args = m.end(), []
+        for _ in range(nargs):
+            depth, j = 0, i
+            while True:
+                depth += {"{": 1, "}": -1}.get(text[j], 0)
+                if depth == 0:
+                    break
+                j += 1
+            args.append(text[i + 1:j])
+            i = j + 1
+        calls.append(args)
+    return calls
+
+
+def bands_of(text):
+    return [b.strip() for b in text.split(",")]
+
+
+def split_options(options):
+    """'a=1; b=[1,2]' -> [('a', '1'), ('b', '[1,2]')]"""
+    return [tuple(s.strip() for s in item.split("=", 1)) for item in options.split(";")]
+
+
+def test_latex_documents_every_configuration_option_with_its_default():
+    from dataclasses import MISSING
+    documented = {name: default for name, default, _ in latex_macro("option", 3)}
+    assert set(documented) == config_fields(), "docs/latex/sections/configuration.tex: \\option rows differ from Config"
+    for f in Config.__dataclass_fields__.values():
+        if f.default is MISSING:
+            assert documented[f.name] == "required", f"{f.name} has no default in Config: 'required' in configuration.tex"
+        else:
+            assert documented[f.name] != "required" and ast.literal_eval(documented[f.name]) == f.default \
+                and type(ast.literal_eval(documented[f.name])) in (type(f.default), int), \
+                f"default of {f.name} in docs/latex/sections/configuration.tex differs from Config"
+
+
+def test_latex_radar_constant_and_sensitivity_tables():
+    from operadar.radar.dielectric_factor import K2_OF_BAND
+    from operadar.radar.sensitivity import DEFAULT_ZMIN_1KM
+    k2 = {b: float(v) for bands, v in latex_macro("kband", 2) for b in bands_of(bands)}
+    zmin = {b: float(v) for bands, v in latex_macro("zminband", 2) for b in bands_of(bands)}
+    assert k2 == K2_OF_BAND, "docs/latex/sections/radar_constant.tex: |K|^2 table differs from the code"
+    assert zmin == DEFAULT_ZMIN_1KM, "docs/latex/sections/outputs.tex: Zmin table differs from the code"
+
+
+def test_recommended_options_are_valid():
+    from operadar.read.lookup_tables import SNOW_PSDS
+    usecases = latex_macro("usecase", 3)
+    assert usecases, "no \\usecase in docs/latex/sections/recommendations.tex"
+    for title, options, _ in usecases:
+        for key, value in split_options(options):
+            assert key in config_fields(), f"{title}: {key} is not a configuration option"
+            if key == "path_tables":
+                assert value in TABLE_FOLDERS, f"{title}: unknown table folder {value}"
+                continue
+            value = ast.literal_eval(value)
+            checks = {"snow_psd": lambda v: v is None or v in SNOW_PSDS,
+                      "radar_band": lambda v: v in BANDS,
+                      "microphysics_scheme": lambda v: v[:4] in SCHEMES,
+                      "mixed_phase_parametrization": lambda v: v in ("Fw_pos", "Fw_posg"),
+                      "dpol2add": lambda v: set(v) <= {"Zh", "Zdr", "Kdp", "Rhohv", "Ah", "Av"}}
+            assert checks.get(key, lambda v: True)(value), f"{title}: invalid {key}={value!r}"
+        keys = dict(split_options(options))
+        if keys.get("compute_attenuation") == "True":
+            assert "'Ah'" in keys.get("dpol2add", ""), f"{title}: compute_attenuation needs 'Ah' in dpol2add"
+
+
+def test_recommended_options_are_the_same_in_the_latex_documentation_and_the_wiki():
+    latex = [(title, split_options(options)) for title, options, _ in latex_macro("usecase", 3)]
+    wiki = []
+    for line in read(WIKI / "Recommended-options.md").splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) == 3 and cells[1].startswith("`"):
+            wiki.append((cells[0], split_options(cells[1].replace("`", ""))))
+    assert wiki == latex, "docs/wiki/Recommended-options.md and docs/latex/sections/recommendations.tex differ"
+
+
+def test_band_wavelengths_of_the_documentation_are_those_of_the_tables():
+    lam = {}
+    for f in (ROOT / "tables_generator" / "param").glob("TmatParam_*"):
+        band = re.match(r"TmatParam_(Ku|Ka|[LSCXKW])", f.name)
+        m = re.search(r"^LAM:\s*([\d.]+)", read(f), flags=re.M)
+        if band and m:
+            lam[band.group(1)] = float(m.group(1))
+    home = {b: float(v) for b, v in re.findall(r"^\|`(\w+)`\|\s*([\d.]+) mm", read(WIKI / "Home.md"), flags=re.M)}
+    row = re.search(r"Band &(.*?)\\\\\s*\\midrule\s*Wavelength \(mm\) &(.*?)\\\\", LATEX_TEXT, flags=re.S)
+    latex = dict(zip(bands_of(row.group(1).replace("&", ",")), map(float, row.group(2).split("&"))))
+    assert home == lam, "docs/wiki/Home.md: band wavelengths differ from tables_generator/param"
+    assert latex == lam, "docs/latex/sections/overview.tex: band wavelengths differ from tables_generator/param"
+
+
+def test_latex_documentation_names_existing_files_and_wiki_pages():
+    pages = {p.stem for p in PAGES}
+    assert {name for (name,) in latex_macro("wiki", 1)} <= pages, "\\wiki{} links to pages not in docs/wiki/"
+    missing = []
+    for (path,) in latex_macro("code", 1):
+        path = path.split()[0] if path.strip() else path
+        if REPO_PATH.fullmatch(path) and not any(c in path for c in "<>*{}") and not (ROOT / path).exists():
+            missing.append(path)
+    for (path,) in latex_macro("input", 1):
+        if not (LATEX / f"{path}.tex").exists():
+            missing.append(path)
+    assert missing == [], "files named in docs/latex/ that do not exist"
+    assert "docs/latex" in read(WIKI / "Home.md"), "Home.md should point to the LaTeX documentation"

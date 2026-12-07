@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 """
  *    Example configuration: AROME, W band, ground-based cloud radar looking up (BASTA-like, at SIRTA)
  *   -----------------------------------------------------------------------------------------------
@@ -33,6 +35,14 @@ real_case=True
 #       + a name extension (e.g. 'LIMA_noHail' or 'ICE3_CIBU_moins', optional)
 #       Note : only the four first characters are used to select the right table
 microphysics_scheme = 'ICE3'
+
+# ----- Snow particle size distribution: an option of the microphysics scheme (snow mass-size relation of the scheme)
+#       None    : default PSD of the scheme (gamma PSD for ICE3 and LIMA, Wurtz et al. 2023 for ICJW and LIMC)
+#       'W23'   : Wurtz et al. (2023), slope parameter function of the temperature (ICJW = ICE3 + 'W23', LIMC = LIMA + 'W23')
+#       'F07ML' or 'F07TR' : Field et al. (2007) mid-latitude or tropical, function of the snow content and of the
+#                 temperature, as in RTTOV-SCATT
+#       Reads the snow tables TmatCoefInt_<ICE3 or LIMA>-<snow_psd>_1M_<band>ss in path_tables.
+snow_psd = None
 
 # ----- Number of moments for each hydrometeor of the microphysics scheme
 #       /!\ Depending on your simulation, please chose cloud water (cc) over land or sea
@@ -99,6 +109,8 @@ Zmin_1km = -50.   # BASTA: about -50 dBZ at 1 km (Delanoe et al. 2016)
 
 # ----- Radar simulation options 
 radar_band = 'W'                    # radar band (C, X, S, W or K)
+radar_K2 = None                     # |K|^2 of the radar constant: None = conventional value of the band (L, S, C, X: 0.93 ;
+                                    #  Ku: 0.925 ; K: 0.92 ; Ka: 0.88 ; W: 0.75), or the value used by the simulated radar
 distmax_rad = 1000.*1000             # maximum radius of the radar data to compute pseudo-observations
 radarloc=None                       # radar location: 'center' or [lat_radar,lon_radar] or None (None will not simulate radar beams)
 cnst_angle=90                      # will be used when radarloc=None to simulate either a horizontal (cnst_angle=0°)

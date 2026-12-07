@@ -1,0 +1,61 @@
+cff-version: 1.2.0
+message: "If you use OPERADAR, please cite it as below, together with the papers listed in references."
+title: "OPERADAR: Observation oPErator for polarimetric RADAR"
+type: software
+version: 1.0.1
+license: CECILL-C
+repository-code: "https://github.com/UMR-CNRM/operadar"
+url: "https://github.com/UMR-CNRM/operadar/wiki"
+authors:
+  - family-names: Augros
+    given-names: Clotilde
+    affiliation: "CNRM, Université de Toulouse, Météo-France, CNRS, Toulouse, France"
+  - family-names: David
+    given-names: Cloé
+    affiliation: "CNRM, Université de Toulouse, Météo-France, CNRS, Toulouse, France"
+contributors:
+  - family-names: Le Bastard
+    given-names: Tony
+  - family-names: Borderies
+    given-names: Mary
+  - family-names: Mazoyer
+    given-names: Marie
+keywords:
+  - radar forward operator
+  - polarimetric radar
+  - T-matrix
+  - microphysics
+  - AROME
+  - Meso-NH
+references:
+  - type: article
+    authors:
+      - family-names: Augros
+        given-names: Clotilde
+      - family-names: Caumont
+        given-names: Olivier
+      - family-names: Ducrocq
+        given-names: Véronique
+      - family-names: Gaussiat
+        given-names: Nicolas
+      - family-names: Tabary
+        given-names: Pierre
+    title: "Comparisons between S, C, and X band polarimetric radar observations and convective-scale simulations of HyMeX first special observing period"
+    journal: "Quarterly Journal of the Royal Meteorological Society"
+    volume: 142
+    start: 347
+    end: 362
+    year: 2016
+    doi: "10.1002/qj.2572"
+  - type: article
+    authors:
+      - family-names: David
+        given-names: Cloé
+      - name: "et al."
+    title: "Improved simulation of thunderstorm characteristics and polarimetric signatures with LIMA two-moment microphysics in AROME"
+    journal: "Atmospheric Measurement Techniques"
+    volume: 18
+    start: 3715
+    end: 3745
+    year: 2025
+    doi: "10.5194/amt-18-3715-2025"

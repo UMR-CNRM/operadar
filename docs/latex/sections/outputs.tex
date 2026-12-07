@@ -1,0 +1,56 @@
+\section{Outputs, sensitivity and attenuation}\label{sec:outputs}
+
+\subsection{Output file}
+The NetCDF output \code{dpolvar_<model>_<scheme>_<band>band_<date>.nc} contains the variables of \code{dpol2add}
+on the model grid (level, y, x), \code{Zh_att} if the attenuation is computed, the temperature \code{T}, the
+altitude \code{Alt}, latitude and longitude, and (with \code{save_contents = True}) the contents (g\,m$^{-3}$) and
+concentrations of each hydrometeor. With \code{save_netcdf_single_hydrometeor = True}, one more file per
+hydrometeor (\code{*_ss.nc}\ldots) gives its own radar variables. The global attributes record the options:
+model, microphysics, band, $|K|^2$ (\code{radar_K2}), mixed phase, table configuration, sensitivity, precision.
+
+By default the values are rounded before compression (files about 2.4 times smaller): contents and
+concentrations to 3 significant digits, \code{T}, \code{Zh}, \code{Zh_att} to 0.01, \code{Zdr}, \code{Kdp} to
+0.001, \code{Rhohv} to $10^{-5}$, \code{Ah}, \code{Av} to $10^{-4}$\,dB\,km$^{-1}$
+(\code{full_precision_output = True} keeps the float32 values).
+
+\subsection{Radar sensitivity}\label{sec:sensitivity}
+With \code{sensitivity_threshold = True}, \Zh, \Zdr, \Kdp, \rhohv{} (and \code{Zh_att}) are set to NaN where \Zh{}
+(or \code{Zh_att}) is below the minimum detectable reflectivity
+\begin{equation}
+Z_{min}(r) = Z_{min,1km} + 20\log_{10}(r / 1\,\text{km}),
+\end{equation}
+$r$ being the range from the radar when it is known (beam geometry with \code{radarloc}, or vertically pointing
+radar with \code{cnst_angle = 90}: $r = |\text{altitude} - \text{radar\_altitude}|$); otherwise $Z_{min,1km}$ is
+used everywhere. $A_H$ and $A_V$ are kept. \code{Zmin_1km = None} uses the default of the band
+(table~\ref{tab:zmin}), an order of magnitude for typical radars.
+
+\begin{tipbox}[Set the sensitivity of your radar]
+Give \code{Zmin_1km} of the simulated radar: from its minimum detectable reflectivity $Z_{min}(r_0)$ at a range
+$r_0$, $Z_{min,1km} = Z_{min}(r_0) - 20\log_{10}(r_0/1\,\text{km})$. For a spaceborne radar the default is far too
+high (EarthCARE: $-87$\,dBZ at 1\,km, i.e.\ about $-35$\,dBZ at 393\,km).
+\end{tipbox}
+
+\begin{table}[h]
+\centering
+\caption{Default minimum detectable reflectivity at 1\,km (\texttt{operadar/radar/sensitivity.py}).}\label{tab:zmin}
+\begin{tabular}{lc}
+\toprule
+\tablehead
+Bands & $Z_{min}$ at 1\,km (dBZ) \\
+\midrule
+\zminband{L, S, C, X}{-30}
+\zminband{Ku, K, Ka}{-40}
+\zminband{W}{-50}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Attenuation geometry}
+The attenuation (\code{compute_attenuation = True}, with \code{'Ah'} in \code{dpol2add}) is the two-way gas and
+hydrometeor attenuation along the vertical from \code{radar_altitude}: upwards for a radar at the ground, downwards
+and upwards for an airborne radar, downwards from the model top for a spaceborne radar (the gases above the model
+top are neglected). operadar uses one radar altitude for the whole domain.
+
+\subsection{Checking the outputs}
+The scripts of \code{plot_tools/} plot CFADs (as in David et al.\ 2025), quick looks and sanity checks,
+cross-sections, comparisons of two runs and storm swaths; see the \wiki{Plot-tools}.

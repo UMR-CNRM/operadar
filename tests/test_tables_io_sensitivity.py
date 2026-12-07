@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 """Tests of the NetCDF lookup tables (operadar/read/table_io.py) and of the radar sensitivity threshold
 (operadar/radar/sensitivity.py). The modules are loaded directly, without the operadar package (whose
 import needs epygram)."""

@@ -1,0 +1,95 @@
+% Layout and colours of the operadar documentation (input by operadar_documentation.tex).
+% Colours: those of the figures (Okabe-Ito palette, colour-blind safe).
+\definecolor{opblue}{HTML}{0072B2}
+\definecolor{opsky}{HTML}{56B4E9}
+\definecolor{oporange}{HTML}{E69F00}
+\definecolor{opgreen}{HTML}{009E73}
+\definecolor{opred}{HTML}{D55E00}
+\definecolor{oppurple}{HTML}{CC79A7}
+\definecolor{opdark}{HTML}{1F2D3D}
+\definecolor{opgrey}{HTML}{5A6570}
+\colorlet{ophead}{opblue!14}
+\colorlet{opgroup}{opblue!5}
+
+% ---- fonts: serif text, sans-serif headings ------------------------------------------------------------
+\usepackage[scaled=0.92]{sourcesanspro}
+\renewcommand{\familydefault}{\rmdefault}
+
+% ---- headings ------------------------------------------------------------------------------------------
+\usepackage{titlesec}
+\titleformat{\section}{\sffamily\Large\bfseries\color{opblue}}
+  {\colorbox{opblue}{\makebox[1.6em]{\color{white}\thesection}}}{0.6em}{}[{\color{opblue!40}\titlerule[0.8pt]}]
+\titleformat{\subsection}{\sffamily\large\bfseries\color{opdark}}{{\color{opblue}\thesubsection}}{0.6em}{}
+\titleformat{\subsubsection}{\sffamily\normalsize\bfseries\color{opdark}}{\thesubsubsection}{0.5em}{}
+\titleformat{\paragraph}[runin]{\sffamily\normalsize\bfseries\color{opblue}}{}{0pt}{}
+\titlespacing*{\section}{0pt}{18pt plus 4pt minus 2pt}{10pt plus 2pt}
+\titlespacing*{\paragraph}{0pt}{6pt plus 2pt}{0.6em}
+
+% ---- header and footer ---------------------------------------------------------------------------------
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\sffamily\small\color{opgrey}OPERADAR documentation}
+\fancyhead[R]{\sffamily\small\color{opgrey}\nouppercase{\leftmark}}
+\fancyfoot[C]{\sffamily\small\color{opblue}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{{\color{opblue!35}\hrule width\headwidth height\headrulewidth}}
+\renewcommand{\sectionmark}[1]{\markboth{\thesection\enspace #1}{}}
+\setlength{\headheight}{14pt}
+
+% ---- links, captions, tables ---------------------------------------------------------------------------
+\hypersetup{colorlinks=true, linkcolor=opblue, urlcolor=opblue, citecolor=opblue}
+\captionsetup{labelfont={sf,bf,color=opblue}}
+\renewcommand{\arraystretch}{1.15}
+% \tablehead: tinted header row of a table (after \toprule)
+\newcommand{\tablehead}{\rowcolor{ophead}}
+% \optiongroup{name}: group row of the option table
+\newcommand{\optiongroup}[1]{\rowcolor{opgroup}\multicolumn{3}{l}{\sffamily\bfseries\color{opblue}#1}\\}
+
+% ---- code ----------------------------------------------------------------------------------------------
+\lstset{basicstyle=\ttfamily\small, backgroundcolor=\color{opblue!4}, frame=leftline, framerule=2pt,
+        rulecolor=\color{opblue!60}, xleftmargin=8pt, framexleftmargin=6pt, framesep=4pt,
+        keywordstyle=\color{opblue}\bfseries, stringstyle=\color{opgreen!80!black},
+        commentstyle=\color{opgrey}\itshape, columns=fullflexible, keepspaces=true, showstringspaces=false,
+        breaklines=true, upquote=true, aboveskip=6pt, belowskip=6pt}
+
+% ---- boxes ---------------------------------------------------------------------------------------------
+\usepackage[most]{tcolorbox}
+\tcbset{opbox/.style={enhanced, breakable, boxrule=0pt, leftrule=3pt, arc=2pt, outer arc=2pt,
+        left=8pt, right=8pt, top=6pt, bottom=6pt, fonttitle=\sffamily\bfseries, coltitle=#1!70!black,
+        colback=#1!6, colframe=#1, attach title to upper={\par\smallskip}, before skip=8pt, after skip=8pt}}
+% key points of a section, recommendation, warning
+\newtcolorbox{keypoints}[1][Key points]{opbox=opblue, title={#1}}
+\newtcolorbox{tipbox}[1][Recommendation]{opbox=opgreen, title={#1}}
+\newtcolorbox{warnbox}[1][Warning]{opbox=opred, title={#1}}
+
+% ---- recommended options: one card per use case --------------------------------------------------------
+% \usecasegroup{name}{colour}: heading of a group of use cases, colour of their cards
+\colorlet{usecasecolor}{opblue}
+\usepackage{needspace}
+\newcommand{\usecasegroup}[2]{\colorlet{usecasecolor}{#2}%
+  \par\needspace{9\baselineskip}\medskip{\sffamily\large\bfseries\color{#2}\rule[-1pt]{4pt}{12pt}\enspace #1}\par\smallskip}
+% one option of a use case: key in colour, value in typewriter, in a tinted chip (no line break inside, except
+% after the commas of a value wider than the line)
+\usepackage{xstring}
+\newlength{\usecasewd}
+\newcommand{\usecasesplit}[1]{%
+  \edef\usecaseitem{\detokenize{#1}}\expandarg
+  \StrBefore[1]{\usecaseitem}{=}[\usecasekey]\StrBehind[1]{\usecaseitem}{=}[\usecaseval]\noexpandarg
+  \def\usecasechip{\textcolor{usecasecolor!75!black}{\texttt{\usecasekey}}\,\texttt{=}\,\texttt{\usecaseval}}%
+  \settowidth{\usecasewd}{\usecasechip}%
+  \ifdim\usecasewd>0.6\linewidth
+    \expandafter\StrSubstitute\expandafter{\usecaseval}{,}{,\allowbreak}[\usecaseval]%
+    \colorbox{usecasecolor!9}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\raggedright\strut
+      \textcolor{usecasecolor!75!black}{\texttt{\usecasekey}}\,\texttt{=}\,\texttt{\usecaseval}\strut}}%
+  \else\mbox{\colorbox{usecasecolor!9}{\strut\usecasechip}}\fi}
+\newcommand{\usecaseoption}[1]{\usecasesep\usecasesplit{#1}\def\usecasesep{\hskip 6pt plus 2pt\relax}}
+\DeclareListParser*{\forsemicolonlist}{;}
+
+% ---- table of contents: dark text, sections in bold sans-serif, page numbers as links ---------------------
+\hypersetup{linktoc=page}
+\usepackage{titletoc}
+\titlecontents{section}[1.8em]{\addvspace{7pt}\sffamily\bfseries\color{opdark}}
+  {\contentslabel[{\color{opblue}\thecontentslabel}]{1.8em}}{}{\hfill\contentspage}
+\titlecontents{subsection}[4.2em]{\addvspace{1pt}\color{opdark}}{\contentslabel{2.4em}}{}
+  {\titlerule*[0.7pc]{.}\contentspage}

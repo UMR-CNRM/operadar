@@ -1,0 +1,43 @@
+\section{Radar constant}\label{sec:radarconstant}
+
+A radar computes \Zh{} from the received power with a fixed dielectric factor $|K|^2$, the value of liquid water at
+its band, whatever the temperature and the hydrometeor. operadar and the lookup tables use the same convention,
+so that the simulated \Zh{} can be compared with the observed one:
+\begin{equation}
+Z_{hh} = \frac{\lambda^4}{\pi^5 |K|^2}\,\sigma_{hh}
+\end{equation}
+with the conventional $|K|^2$ of table~\ref{tab:k2} (option \code{radar_K2 = None}, the default). These values are
+$|K|^2$ of liquid water at about 10\,$^\circ$C (complex refractive index of Liebe et al.\ 1991) rounded as in the
+usual radar conventions (GPM DPR at Ku band, Micro Rain Radar at K band, cloud radars at Ka and W bands: ARM KAZR,
+CloudSat, EarthCARE, BASTA, RASTA).
+
+\begin{table}[h]
+\centering
+\caption{Conventional $|K|^2$ of the radar constant (\texttt{operadar/radar/dielectric\_factor.py}).}\label{tab:k2}
+\begin{tabular}{lc}
+\toprule
+\tablehead
+Bands & $|K|^2$ \\
+\midrule
+\kband{L, S, C, X}{0.93}
+\kband{Ku}{0.925}
+\kband{K}{0.92}
+\kband{Ka}{0.88}
+\kband{W}{0.75}
+\bottomrule
+\end{tabular}
+\end{table}
+
+Set \code{radar_K2} to the value of the simulated radar if its processing uses another one (e.g.\ 0.9255 for GPM
+DPR at Ka band). The value used is written in the attribute \code{radar_K2} of the output file. Zdr, Kdp, rhohv and
+the attenuations do not depend on $|K|^2$.
+
+The lookup tables use the same values for their \code{zhh} and \code{zhhR} variables (attribute \code{K2} of the
+tables); operadar computes \Zh{} from $\sigma_{hh}$, so its results do not depend on these variables.
+
+\paragraph{History.} Before December 2026, three different $|K|^2$ were used: the single-particle tables
+(\code{Tmat}) used $|K|^2$ of water at each temperature with the complex refractive index, the integrated tables
+(\code{TmatInt}) the same with the real part of the index only (0.46 at W band and $-10\,^\circ$C), and operadar the
+static value 0.93--0.94 at every band (a unit error of the frequency in the computation). Compared with the former
+versions, the simulated W-band \Zh{} is about 1\,dB higher, the C-band \Zh{} unchanged (+0.03\,dB). The tables
+computed before can be updated with \code{tables_generator/tools/set_radar_constant.py} (section~\ref{sec:tables}).

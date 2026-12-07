@@ -1,3 +1,5 @@
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 """Rerun operadar (current code) from the model fields stored in a previous operadar output, when the AROME .fa
 file cannot be read (no FA library). Only the reading of the model file is replaced; tables, geometry, mixed
 phase, dual-pol variables, sensitivity threshold and saving are the operadar code. Attenuation (Zh_att) is not

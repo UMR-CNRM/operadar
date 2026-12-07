@@ -1,5 +1,5 @@
 # Configuration file
-The user must set up, beforehand, a configuration file based on the template provided `./configFiles/template.py`. Please, do not modify the template directly. Instead, make a copy of the file in `./configFiles/` and name it differently. Examples ready to use are `test_AROME_Cband.py`, `test_AROME_Wband_vertical.py` and `test_MesoNH_Cband.py` (see [Execution of operadar](https://github.com/UMR-CNRM/operadar/wiki/Execution-of-operadar)).
+The user must set up, beforehand, a configuration file based on the template provided `./configFiles/template.py`. Please, do not modify the template directly. Instead, make a copy of the file in `./configFiles/` and name it differently. Examples ready to use are `test_AROME_Cband.py`, `test_AROME_Wband_BASTA.py`, `test_AROME_Wband_RASTA.py`, `test_AROME_Wband_EarthCARE.py` and `test_MesoNH_Cband.py` (see [Execution of operadar](https://github.com/UMR-CNRM/operadar/wiki/Execution-of-operadar)). The options to use for the main use cases (weather and cloud radars, snow options) are given in [Recommended options](https://github.com/UMR-CNRM/operadar/wiki/Recommended-options).
 
 The options of the configuration file are:
 
@@ -11,10 +11,11 @@ The options of the configuration file are:
 | `model` | Model name: `'Arome'` or `'MesoNH'` |
 | `real_case` | `True` or `False` (MesoNH idealized cases) |
 | `microphysics_scheme` | Microphysics scheme: `'ICE3'`, `'ICJW'`, `'LIMA'` or `'LIMC'` + an optional name extension (e.g. `'LIMA_noHail'` or `'ICE3_CIBU_moins'`); only the four first characters select the tables |
+| `snow_psd` | Snow PSD, an option of the microphysics scheme (the snow mass-size relation is the one of the scheme): `None` (default PSD of the scheme: gamma PSD for ICE3 and LIMA, Wurtz et al. 2023 for ICJW and LIMC), `'W23'` (Wurtz et al. 2023, slope parameter function of the temperature), `'F07ML'` or `'F07TR'` (Field et al. 2007 mid-latitude or tropical, a function of the snow content and temperature, as in RTTOV-SCATT). Reads the snow tables `TmatCoefInt_<ICE3 or LIMA>-<snow_psd>_1M_<band>ss` in `path_tables`, see [Generation of the lookup tables](https://github.com/UMR-CNRM/operadar/wiki/Generation-of-the-lookup-tables) |
 | `hydrometeors_moments` | Number of moments of each hydrometeor of the scheme, e.g. `{'cc':1,'rr':1,'ss':1,'gg':1,'ii':1,'wg':1}` (add `'hh':1,'wh':1` for hail and wet hail, L to X bands) |
 | `cloud_water_over` | `'land'` or `'sea'`: the cloud water tables `cl` (land) or `cs` (sea) are used |
 | `subDomain` | Written as one of the following : <ul><li>`[lon_min,lon_max,lat_min,lat_max]` if `real_case=True`</li> <li>`[i_min,i_max,j_min,j_max]` if `real_case=False`</li> <li>`None` (all the points in the file). Large MesoNH domains may not fit in memory: use a subdomain</li> </ul>|
-| `mixed_phase_parametrization` | How the mixed phase is simulated: `'T_pos'` (melting species only at positive temperatures), `'Fw_pos'` (rain and graupel moved into wet graupel in the melting layer) or `'Fw_posg'` (only the graupel moved into wet graupel) |
+| `mixed_phase_parametrization` | How the mixed phase is simulated: `'Fw_pos'` (rain and graupel moved into wet graupel in the melting layer) or `'Fw_posg'` (only the graupel moved into wet graupel, recommended). `'T_pos'` is not available (its wet graupel is a copy of the graupel content, which is then counted twice) |
 | `save_netcdf_single_hydrometeor` | If `True`, also compute the dual-pol variables of each hydrometeor type and save them (1 file per type) |
 | `full_precision_output` | If `False` (default), the values are rounded to a useful precision before compression (files about 2.4 times smaller, see [Output file size](#output-size)); `True` keeps the full float32 values |
 | `save_contents` | If `True` (default), the hydrometeor contents and concentrations of the model are saved with the radar variables; `False` makes the files about 1.7 times smaller |
@@ -25,6 +26,7 @@ The options of the configuration file are:
 | `sensitivity_threshold` | If `True` (default), the variables are removed where Zh is below the minimum detectable reflectivity (see [Radar sensitivity](#radar-sensitivity)) |
 | `Zmin_1km` | Minimum detectable reflectivity at 1 km (dBZ); `None` uses a default per band |
 | `radar_band` | Radar band name (see [Available radar bands](https://github.com/UMR-CNRM/operadar/wiki#available-radar-bands)) |
+| `radar_K2` | Dielectric factor \|K\|² of the radar constant Zh = λ⁴/(π⁵ \|K\|²) σ<sub>hh</sub>. `None` (default) uses the conventional value of the band, the one of the radar processing and of the lookup tables: 0.93 (L, S, C, X), 0.925 (Ku), 0.92 (K), 0.88 (Ka), 0.75 (W). Set it to the value used by the simulated radar if it is different |
 | `distmax_rad` | Maximum range (m) of the simulated radar, used when `radarloc` is set |
 | `radarloc` | Radar location (MesoNH only; not used for AROME):<ul><li>`'center'` places the radar at the center of the domain</li><li>`[lat_radar,lon_radar]` places the radar at the given coordinates</li><li>`None` does not simulate the radar beam geometry</li></ul> |
 | `cnst_angle` | Used when `radarloc=None` to simulate either a horizontal (`cnst_angle=0`) or a vertically pointing (`cnst_angle=90`) radar at each grid point |

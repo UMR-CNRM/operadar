@@ -24,3 +24,12 @@ docs/references/
 tables_generator/tools/grid_study/results/*.pkl
 # HTML version of the reports (built locally, figures embedded)
 docs/reports/*.html
+# PDF and auxiliary files of the LaTeX documentation (the PDF is built by CI and published on the wiki)
+docs/latex/*.pdf
+docs/latex/*.aux
+docs/latex/*.log
+docs/latex/*.out
+docs/latex/*.toc
+docs/latex/*.fls
+docs/latex/*.fdb_latexmk
+docs/latex/*.synctex.gz

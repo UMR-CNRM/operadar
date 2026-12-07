@@ -406,6 +406,10 @@ C - New subroutine : EPS_RY11GRAUPEL (to improve readibility)
 !add calculation QMW=SQRT(EPSW) => used to estimate K2 and radar constant + variables with Rayleigh for spheroid
 ! K2F is not used anymore (K2 is computed from QMW : close to 0.93 but varies with band and temperature)
 
+!2026/12 Tmatrix.f
+!K2 of the radar constant = conventional value of the radar band (0.93 L/S/C/X, 0.925 Ku, 0.92 K, 0.88 Ka,
+!0.75 W), as the radar processing, TmatInt and operadar (operadar/radar/dielectric_factor.py)
+
 
 
 C     *********************************************************************** 
@@ -881,7 +885,19 @@ C ========================================================================
       !---------- Radar constant 
       CALL QEPSW(Tk,FREQ,EPSW)
       QMW=SQRT(EPSW) 
-      K2=ABS((QMW**2-1.)/(QMW**2+2.))**2 ! |K|^2 (not Re(K^2))
+      ! |K|^2 = conventional value of the radar band (as the radar processing and operadar,
+      ! operadar/radar/dielectric_factor.py), whatever the temperature (LAM in mm)
+      IF (LAM.GT.25D0) THEN
+        K2=0.93D0
+      ELSE IF (LAM.GT.17.5D0) THEN
+        K2=0.925D0
+      ELSE IF (LAM.GT.10D0) THEN
+        K2=0.92D0
+      ELSE IF (LAM.GT.5D0) THEN
+        K2=0.88D0
+      ELSE
+        K2=0.75D0
+      END IF
       radar_cnst = (1D12*(LAM*1D-3)**4)/(K2*(P**5D0)) !1D12 pr Cnst en mm4 au lieu de m4
                       
       ! --------- T-matrix of the particle (independent of the elevation)

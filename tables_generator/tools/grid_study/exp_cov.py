@@ -1,3 +1,5 @@
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 """Experiment 5: coverage of the size distribution by the diameter range of each default table.
 Compares the current table with one whose diameter range is extended (expDmin-1, expDmax+ext;
 drops of rain/cloud are not extended beyond 10 mm, where the T-matrix does not converge at W band)."""

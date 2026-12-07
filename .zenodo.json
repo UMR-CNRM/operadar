@@ -1,0 +1,15 @@
+{
+  "title": "OPERADAR: Observation oPErator for polarimetric RADAR",
+  "upload_type": "software",
+  "license": "CECILL-C",
+  "creators": [
+    {"name": "Augros, Clotilde", "affiliation": "CNRM, Université de Toulouse, Météo-France, CNRS"},
+    {"name": "David, Cloé", "affiliation": "CNRM, Université de Toulouse, Météo-France, CNRS"}
+  ],
+  "contributors": [
+    {"name": "Le Bastard, Tony", "type": "Other"},
+    {"name": "Borderies, Mary", "type": "Other"},
+    {"name": "Mazoyer, Marie", "type": "Other"}
+  ],
+  "keywords": ["radar forward operator", "polarimetric radar", "T-matrix", "microphysics", "AROME", "Meso-NH"]
+}

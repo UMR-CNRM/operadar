@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 """
 @author: augros & davidcl        
 """
@@ -78,6 +80,49 @@ def retrieve_needed_columns(dpol2add: List[str],
     return list(set(table_columnNames)) # return unique list of strings
 
 
+# Snow PSD: an option of the microphysics scheme (config snow_psd), not a scheme of its own
+SNOW_PSDS = ('W23', 'F07ML', 'F07TR')
+SCHEME_BASE = {'ICJW': 'ICE3', 'LIMC': 'LIMA'}         # = ICE3 / LIMA with the Wurtz et al. (2023) snow PSD
+SCHEME_DEFAULT_SNOW_PSD = {'ICJW': 'W23', 'LIMC': 'W23'}
+# names of the snow tables integrated by the Fortran TmatInt, still read if the new name is not found
+LEGACY_SNOW_TABLES = {('ICE3', 'W23'): ['ICJW'], ('LIMA', 'W23'): ['LIMC'],
+                      ('ICE3', 'F07ML'): ['F7ML'], ('ICE3', 'F07TR'): ['F7TR'],
+                      ('LIMA', 'F07ML'): ['F7ML'], ('LIMA', 'F07TR'): ['F7TR']}
+
+
+def table_micro_names(scheme: str, h: str, snow_psd: str = None) -> List[str]:
+    """Names of the scheme in the integrated table names TmatCoefInt_<name>_<n>M_<band><h>, in the order they are
+    looked for.
+
+    Snow (h = 'ss') with a snow PSD option: <base scheme>-<snow_psd>, e.g. ICE3-F07ML (base scheme ICE3 for ICE3
+    and ICJW, LIMA for LIMA and LIMC: the mass-size relation of snow is the one of the scheme). The snow PSD is
+    snow_psd, or the default one of the scheme (W23 for ICJW and LIMC, none for ICE3 and LIMA):
+        None    gamma PSD of the scheme
+        'W23'   Wurtz et al. (2023), slope parameter function of the temperature
+        'F07ML' Field et al. (2007) mid-latitude, 'F07TR' tropical (as in RTTOV-SCATT)
+    Other species: the scheme, then its base scheme (ICJW and LIMC tables are the ICE3 and LIMA ones).
+    """
+    base = SCHEME_BASE.get(scheme, scheme)
+    psd = snow_psd if snow_psd is not None else SCHEME_DEFAULT_SNOW_PSD.get(scheme)
+    if psd is not None and psd not in SNOW_PSDS:
+        raise ValueError(f"snow_psd = {psd!r}: must be None or one of {SNOW_PSDS}")
+    if h == 'ss' and psd is not None:
+        return [f'{base}-{psd}'] + LEGACY_SNOW_TABLES.get((base, psd), [])
+    return list(dict.fromkeys([scheme, base]))
+
+
+def find_integrated_table(path_table: str, scheme: str, h: str, hfile: str, moment: int, band: str,
+                          snow_psd: str = None) -> str:
+    """Path of the integrated table of species h (file name with hfile) for the scheme and snow PSD."""
+    names = [f'{path_table}TmatCoefInt_{m}_{moment}M_{band}{hfile}' for m in table_micro_names(scheme, h, snow_psd)]
+    for name in names:
+        try:
+            return table_path(name)
+        except FileNotFoundError:
+            pass
+    raise FileNotFoundError("Lookup table not found: " + " or ".join(f"{n}(.nc)" for n in names))
+
+
 def cloud_water_species(hydrometeor:str,
                         cloud_water_over:str,
                         ) -> str :
@@ -105,6 +150,7 @@ def read_and_extract_tables_content(band: str,
                                     verbose: bool = True,
                                     cloud_water_over: str = 'land',
                                     test_interpolation: bool = False,
+                                    snow_psd: str = None,
                                     ) -> Tuple[dict, List[str], List[str]]:
     """Extract min/step/max parameters and necessary columns in the table for later
     computation of the dual-pol variables.
@@ -119,6 +165,8 @@ def read_and_extract_tables_content(band: str,
         verbose (bool): if True, print details about ongoing progress.
         cloud_water_over (str): wether to read cloud water tables over sea or over land
         test_interpolation: bool
+        snow_psd (str): snow PSD option of the scheme: None (default PSD of the scheme), 'W23', 'F07ML' or
+            'F07TR'; the snow tables TmatCoefInt_<scheme>-<snow_psd>_* are read (see table_micro_names)
 
     Returns table_dict, parameters_to_retrieve, columns_to_retrieve
     """
@@ -141,7 +189,7 @@ def read_and_extract_tables_content(band: str,
         else:
             hfile = h
         
-        nomfileCoefInt = table_path(f'{path_table}TmatCoefInt_{micro_for_table}_{moments[h]}M_{band}{hfile}')
+        nomfileCoefInt = find_integrated_table(path_table, micro_for_table, h, hfile, moments[h], band, snow_psd)
 
         if verbose: print("\tReading min/step/max for", h, "in", nomfileCoefInt)
         params = read_table_params(nomfileCoefInt)

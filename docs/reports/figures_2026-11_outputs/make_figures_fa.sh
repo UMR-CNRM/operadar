@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 # Figures of section 6-8 of 2026-11_operadar_output_analysis.md: AROME case recomputed from the .fa file with the
 # current code (C and W band, with attenuation) and MesoNH case (3BL13, cyclone near La Reunion).
 # The operadar runs (environment with epygram + FA library) are:

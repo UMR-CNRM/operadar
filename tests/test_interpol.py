@@ -1,3 +1,5 @@
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 """The hypercube interpolation of operadar must match an independent multilinear interpolation of the lookup
 table (scipy RegularGridInterpolator on the axes Tc, ELEV, log10 N or Fw, log10 M), and give the table values
 exactly on the grid nodes.

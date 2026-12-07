@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 """
 2D maps of the lookup tables, covering their full content (all temperatures, contents, liquid water
 fractions and concentrations), as a complement to the curves of plot_D_M_varpol_*.py.
