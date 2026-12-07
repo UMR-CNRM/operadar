@@ -13,6 +13,19 @@ concentrations to 3 significant digits, \code{T}, \code{Zh}, \code{Zh_att} to 0.
 0.001, \code{Rhohv} to $10^{-5}$, \code{Ah}, \code{Av} to $10^{-4}$\,dB\,km$^{-1}$
 (\code{full_precision_output = True} keeps the float32 values).
 
+\subsection{Vertical profiles of a Meso-NH time series file}\label{sec:profiles}
+A Meso-NH time series file (the \code{.000.nc} file of a segment) has no 3D field: it holds the time series of the
+virtual profilers of the simulation (group \code{Profilers}). operadar recognizes this type of file and simulates
+the radar variables along the vertical profiles of all the profilers, at every time of the file (example
+\code{test_MesoNH_profiles.py}). The output \code{dpolvar_MesoNH_<scheme>_<band>band_profiles_<start>-<end>.nc}
+has the variables (profiler, time, level), the altitude of the levels and the position of the profilers. The
+reflectivities simulated by Meso-NH along the profiles (\code{RARE}, \code{RAREatt}) are added as
+\code{Zh_MesoNH} and \code{Zh_att_MesoNH} for comparison. The radar looks along \code{cnst_angle} (90 for a
+vertically pointing radar); \code{subDomain} and \code{radarloc} are not used. \code{plot_tools/plot_profiles.py}
+draws time-height plots of the profiles. Meso-NH computes \code{RARE} at the wavelength of the RASTA cloud radar
+(3.154\,mm) with Mie scattering by spheres of the maximum dimension and $|K|^2 = 0.93$:
+\code{plot_tools/mesonh_rare.py} recomputes it species by species and compares it with operadar.
+
 \subsection{Radar sensitivity}\label{sec:sensitivity}
 With \code{sensitivity_threshold = True}, \Zh, \Zdr, \Kdp, \rhohv{} (and \code{Zh_att}) are set to NaN where \Zh{}
 (or \code{Zh_att}) is below the minimum detectable reflectivity
@@ -53,4 +66,4 @@ top are neglected). operadar uses one radar altitude for the whole domain.
 
 \subsection{Checking the outputs}
 The scripts of \code{plot_tools/} plot CFADs (as in David et al.\ 2025), quick looks and sanity checks,
-cross-sections, comparisons of two runs and storm swaths; see the \wiki{Plot-tools}.
+cross-sections, comparisons of two runs, storm swaths and time-height plots of vertical profiles; see the \wiki{Plot-tools}.

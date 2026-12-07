@@ -14,8 +14,29 @@ Ready-to-use examples are provided in `./configFiles/`:
 | `test_AROME_Wband_RASTA.py` | AROME `.fa`, subdomain over the north-east of France | W band, airborne cloud radar at 7 km looking down and up (RASTA-like, -35 dBZ at 1 km), attenuation from the aircraft (`Zh_att`); example flight track `plot_tools/tracks/RASTA_example_track.csv` |
 | `test_AROME_Wband_EarthCARE.py` | AROME `.fa`, subdomain over the centre-east of France | W band, spaceborne cloud radar looking down from 393 km (EarthCARE-like): attenuation from the model top (`Zh_att`), sensitivity about -35 dBZ |
 | `test_MesoNH_Cband.py` | MesoNH `.nc`, subdomain around a cyclone near La Réunion | C band, horizontal beam at each grid point |
+| `test_MesoNH_profiles.py` | MesoNH time series file `.000.nc` (vertical profiles of the profilers, see below) | W band, cloud radar at the ground looking up, attenuation (`Zh_att`), comparison with the reflectivities of MesoNH |
 
 The paths in the configuration files (`./modelFiles/...`, `./operadarFiles/...`, `./tables_generator/tables/...`) are relative to the directory where operadar is launched: **run operadar from the root of the repository** (`cd $HOME/operadar`).
+
+
+# MesoNH time series files (vertical profiles)
+A MesoNH time series file (the `.000.nc` file of a segment, e.g. `ARP2KM_6H.1.SEG02.000.nc`) has no 3D field:
+it holds the time series of the virtual profilers of the simulation (group `Profilers`: one subgroup per profiler,
+with the variables on the model levels at each output time). operadar recognizes this type of file (group
+`Profilers`, no 3D field) and simulates the radar variables **along the vertical profiles of all the profilers, at
+every time of the file**, with the same options as for a 3D file:
+```
+$ python -m operadar ARP2KM_6H.1.SEG02.000.nc test_MesoNH_profiles
+```
+* Output: one file `dpolvar_MesoNH_<scheme>_<band>band_profiles_<first time>-<last time>.nc` with the variables
+  (profiler, time, level), the altitude of the levels `Alt` (profiler, level), the latitude and longitude of the
+  profilers, and the temperature, contents and concentrations of the profiles.
+* The reflectivities simulated by MesoNH along the profiles (`RARE`, `RAREatt`, with the radar of the MesoNH
+  configuration) are added as `Zh_MesoNH` and `Zh_att_MesoNH`, for comparison.
+* The radar looks along `cnst_angle` at each point (90: vertically pointing radar; the sensitivity and the
+  attenuation then use the range from `radar_altitude`). `subDomain`, `radarloc`, `--append` and
+  `save_netcdf_single_hydrometeor` are not used.
+* Time-height plots: `plot_tools/plot_profiles.py` (see [Plot tools](https://github.com/UMR-CNRM/operadar/wiki/Plot-tools)).
 
 # Activate your environment
 See the [Installation tutorial](https://github.com/UMR-CNRM/operadar/wiki/Installation-tutorial) section. If not already activated, run :

@@ -90,3 +90,10 @@ def define_output_path(out_dir_path:str,
     else :
         outName = f"dpolvar_{model}_{scheme}_{radar_band}band_{int(temporal_variable)}"
     return Path(os.path.join(out_dir_path,outName))
+
+
+
+def define_profiles_output_path(out_dir_path:str, model:str, scheme:str, radar_band:str, times) -> Path:
+    """Output path of the vertical profiles of a time series file: first and last times of the file."""
+    period = f"{times[0].strftime('%Y%m%d_%H%M')}-{times[-1].strftime('%Y%m%d_%H%M')}"
+    return Path(os.path.join(out_dir_path, f"dpolvar_{model}_{scheme}_{radar_band}band_profiles_{period}"))

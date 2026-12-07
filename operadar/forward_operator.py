@@ -10,6 +10,7 @@ Created on Thu Apr 26 13:17:47 2018
 # External modules
 import os
 import time as tm
+import numpy as np
 from sys import exit
 from pathlib import Path
 from dataclasses import dataclass
@@ -27,8 +28,9 @@ from operadar.radar.attenuation import compute_extinction
 from operadar.radar.attenuation import compute_attenuated_zh_3D
 from operadar.read.lookup_tables import read_and_extract_tables_content
 from operadar.utils.make_links import link_keys_with_available_hydrometeors
-from operadar.save.save_dpolvar import create_tree_structure_outFiles, save_netcdf
-from operadar.utils.formats_data import format_temporal_variable, define_output_path
+from operadar.save.save_dpolvar import create_tree_structure_outFiles, save_netcdf, save_profiles_netcdf
+from operadar.read.mesonh_profiles import is_profiles_file, read_mesonh_profiles
+from operadar.utils.formats_data import format_temporal_variable, define_output_path, define_profiles_output_path
 
 
 
@@ -163,8 +165,13 @@ def operadar(filename: str,
     
     # Create or check tree structure of the output directory path
     create_tree_structure_outFiles(output_dir=Path(conf.output_filePath))
-    # Format temporal variable and output file name
     input_file_path = Path(os.path.join(conf.input_filePath,filename))
+    # MesoNH time series file (.000.nc): radar variables along the vertical profiles, for the whole period
+    if conf.model == 'MesoNH' and is_profiles_file(input_file_path):
+        return operadar_profiles(conf=conf, input_file_path=input_file_path, read_tables=read_tables,
+                                 tables_content=tables_content, verbose=get_more_details,
+                                 append_in_file=append_in_file, begin_timer=begin_program_timer)
+    # Format temporal variable and output file name
     temporal_variable = format_temporal_variable(filePath=input_file_path,
                                                  model_type=conf.model,
 						                         real_case=conf.real_case,
@@ -295,3 +302,81 @@ def operadar(filename: str,
         print("-----------------------------------------------------------------------------")
         return read_tables, dict()
 
+
+
+
+def read_tables_of_configuration(conf:Config, verbose:bool) -> tuple[dict, list, list]:
+    """Read the lookup tables of the hydrometeors of the configuration."""
+    hydromet_list = link_keys_with_available_hydrometeors(hydrometeorMoments=conf.hydrometeors_moments,
+                                                          datatype='tables')
+    return read_and_extract_tables_content(band=conf.radar_band, scheme=conf.microphysics_scheme,
+                                           moments=conf.hydrometeors_moments, path_table=conf.path_tables,
+                                           dpol2add=conf.dpol2add, hydrometeors=hydromet_list,
+                                           cloud_water_over=conf.cloud_water_over, verbose=verbose,
+                                           snow_psd=conf.snow_psd)
+
+
+
+def operadar_profiles(conf:Config, input_file_path:Path, read_tables:bool, tables_content:dict, verbose:bool,
+                      append_in_file:bool, begin_timer:float) -> tuple[bool,dict]:
+    """Radar variables along the vertical profiles of a MesoNH time series file (group Profilers of the .000.nc
+    file), at every time of the file: one output file with the variables (profiler, time, level).
+
+    The radar looks along a constant direction at each point of the profiles (cnst_angle: 90 for a vertically
+    pointing radar, 0 for a horizontal beam); radarloc and subDomain are not used. With cnst_angle = 90 the
+    sensitivity threshold and the attenuation use the range from radar_altitude."""
+    if append_in_file:
+        exit('--append is not possible with a MesoNH time series file (vertical profiles): run without --append.')
+    for option, unused in (('subDomain', conf.subDomain), ('radarloc', conf.radarloc)):
+        if unused is not None:
+            print(f"\t{option} = {unused} is not used for vertical profiles (all the profilers of the file are simulated)")
+    if conf.save_netcdf_single_hydrometeor:
+        print("\tsave_netcdf_single_hydrometeor is not available for vertical profiles: set to False")
+        conf.save_netcdf_single_hydrometeor = False
+
+    print("Reading model variables"); deb = tm.time()
+    profiles = read_mesonh_profiles(filePath=input_file_path, hydrometeorMoments=conf.hydrometeors_moments,
+                                    verbose=verbose)
+    print("\t--> Done in", round(tm.time() - deb, 2), "seconds")
+    outFilePath = define_profiles_output_path(out_dir_path=conf.output_filePath, model=conf.model,
+                                              scheme=conf.microphysics_scheme, radar_band=conf.radar_band,
+                                              times=profiles.times)
+    if outFilePath.with_suffix('.nc').exists():
+        print("File exists at :", outFilePath.with_suffix('.nc'))
+        print("-----------------------------------------------------------------------------")
+        return True, dict()
+
+    # one file holds the whole period: the tables are read for each file
+    tables_content, _, columns_to_retrieve = read_tables_of_configuration(conf, verbose)
+
+    shape = profiles.Tc.shape
+    elevations = np.full(shape, float(conf.cnst_angle))
+    mask_precip = mask_precipitations(contents=profiles.M, expMmin=tables_content['expMmin']["rr"],
+                                      hydrometeors_moments=conf.hydrometeors_moments)
+    M, Nc, Fw = compute_mixed_phase(contents=profiles.M, concentrations=profiles.Nc,
+                                    hydrometeorMoments=conf.hydrometeors_moments,
+                                    expMmin=tables_content['expMmin']["rr"],
+                                    parametrization=conf.mixed_phase_parametrization)
+    dpolDict = compute_dualpol_variables(temperature=profiles.Tc, mask_precip_dist=mask_precip, elev=elevations,
+                                         Fw=Fw, contents=M, concentrations=Nc, tables_dict=tables_content,
+                                         columns_to_retrieve=columns_to_retrieve,
+                                         X=None, Y=None, Z=profiles.Alt, lat=None, lon=None,
+                                         date_time=profiles.times[0], output_file_path=outFilePath,
+                                         append_in_fa=False, config=conf)
+    if conf.compute_attenuation:
+        kext = compute_extinction(temperatureC=profiles.Tc, pressure=profiles.p, qv=profiles.qv,
+                                  radar_lam=tables_content['LAM']["rr"], ah=dpolDict['Ah'])
+        dpolDict['Zh_att'] = compute_attenuated_zh_3D(kext=kext, model_altitude=profiles.Alt, zh=dpolDict['Zh'],
+                                                      radar_altitude=conf.radar_altitude)
+        if 'Zh_att' not in conf.dpol2add:
+            conf.dpol2add = conf.dpol2add + ['Zh_att']
+    if getattr(conf, 'sensitivity_threshold', True):
+        slant_range = vertical_range(profiles.Alt, conf.radar_altitude, shape) if conf.cnst_angle == 90 else None
+        dpolDict = apply_sensitivity_threshold(dpolDict, band=conf.radar_band,
+                                               zmin_1km=getattr(conf, 'Zmin_1km', None), slant_range=slant_range)
+    profiles.M, profiles.Nc = M, Nc
+    save_profiles_netcdf(profiles=profiles, dpolDict=dpolDict, outfile=outFilePath, config=conf)
+    elapsed_time = tm.time() - begin_timer
+    print("Elapsed time :", int(elapsed_time//60), "minutes", int(elapsed_time%60), "seconds")
+    print("-----------------------------------------------------------------------------")
+    return False, tables_content
