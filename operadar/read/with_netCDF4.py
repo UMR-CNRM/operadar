@@ -14,40 +14,163 @@ from operadar.utils.formats_data import get_lat_lon_from_subdomain
 
 
 
-def check_variable_is_in_dataset(mnhFile:Dataset):
-    necessary_variables = ['XHAT','YHAT','ZHAT','PABST','THT','RHOREFZ']
-    variables_list = mnhFile.variables.keys()
-    missing_var = []
-    for var in necessary_variables :
-        if var not in variables_list :
-            missing_var += [var]
+def _first_present(variables, names):
+    return next((n for n in names if n in variables), None)
 
-    if len(missing_var)>0 :
-        print('_____________')
-        print('/!\\ ERROR /!\\ Missing variables :',missing_var)
-        sys.exit()
 
+def missing_mesonh_variables(mnhFile:Dataset, hydrometeorMoments:dict[str,int], real_case:bool) -> dict[str,str]:
+    """Variables needed by operadar that are not in a MesoNH 3D file: {name(s): what it is}. A name 'A or B'
+    means that one of them is enough."""
+    from operadar.utils.make_links import link_keys_with_available_hydrometeors, link_varname_with_mesonh_name
+    variables = mnhFile.variables
+    needed = {('ni', 'XHAT'): 'x coordinate', ('nj', 'YHAT'): 'y coordinate',
+              ('level', 'ZHAT'): 'height of the model levels',
+              ('PABST',): 'pressure', ('THT',): 'potential temperature', ('RVT',): 'water vapour mixing ratio'}
+    names = link_varname_with_mesonh_name()
+    for h in link_keys_with_available_hydrometeors(hydrometeorMoments=hydrometeorMoments, datatype='model'):
+        needed[(names[h],)] = f'mixing ratio of {HYDROMETEOR_NAMES.get(h, h)}'
+        if hydrometeorMoments.get(h, 1) == 2 and h in MESONH_CONCENTRATIONS:
+            needed[MESONH_CONCENTRATIONS[h]] = f'number concentration of {HYDROMETEOR_NAMES.get(h, h)} (2 moments)'
+    if real_case:
+        needed[('latitude',)] = 'latitude'
+        needed[('longitude',)] = 'longitude'
+    return {' or '.join(alternatives): what for alternatives, what in needed.items()
+            if _first_present(variables, alternatives) is None}
+
+
+HYDROMETEOR_NAMES = {'vv': 'water vapour', 'cc': 'cloud water', 'rr': 'rain', 'ii': 'pristine ice', 'ss': 'snow',
+                     'gg': 'graupel', 'hh': 'hail'}
+
+
+def check_mesonh_variables(mnhFile:Dataset, hydrometeorMoments:dict[str,int], real_case:bool, filePath=None):
+    """Stop with the list of the missing variables if the MesoNH file cannot be used by operadar."""
+    missing = missing_mesonh_variables(mnhFile, hydrometeorMoments, real_case)
+    if not missing:
+        return
+    lines = [f"\n/!\\ ERROR /!\\ The MesoNH file {filePath or ''} cannot be used: variables missing for the "
+             f"configuration (hydrometeors_moments = {hydrometeorMoments}):"]
+    lines += [f"    {name:<25s} {what}" for name, what in missing.items()]
+    variables = mnhFile.variables
+    hydro_names = set(link_mixing_ratio_names())
+    if 'Zh' in variables or 'dpol' in str(filePath or ''):
+        lines.append("  This looks like an operadar output, not a MesoNH file.")
+    elif not hydro_names & set(variables):
+        lines.append("  The file has no hydrometeor mixing ratio (RCT, RRT, RIT, RST, RGT...): it is probably a "
+                     "diagnostic file written without them. Use a file of the simulation with the 3D mixing ratios "
+                     "(backup or output file), or add them to the diagnostic file.")
+    if 'Profilers' in mnhFile.groups:
+        lines.append("  The file has vertical profiles (group Profilers): see the time series files (.000.nc).")
+    raise SystemExit("\n".join(lines))
+
+
+def link_mixing_ratio_names() -> list[str]:
+    from operadar.utils.make_links import link_varname_with_mesonh_name
+    return [name for key, name in link_varname_with_mesonh_name().items() if key != 'vv']
+
+
+def check_variable_is_in_dataset(mnhFile:Dataset, hydrometeorMoments:dict[str,int]|None=None, real_case:bool=True):
+    """Former name of check_mesonh_variables (kept for the scripts that use it)."""
+    check_mesonh_variables(mnhFile, hydrometeorMoments or {}, real_case)
+
+
+
+def mass_point_coordinate(mnhFile:Dataset, mass_name:str, hat_name:str, n:int) -> np.ndarray:
+    """Coordinate of the mass points: variable ni (nj) of the file, or XHAT (YHAT) when it has the size of the
+    fields, or the middle of the XHAT (YHAT) points when it has one point more (files without the halo)."""
+    variables = mnhFile.variables
+    if mass_name in variables and variables[mass_name].ndim == 1 and variables[mass_name].shape[0] == n:
+        return np.array(variables[mass_name][:], dtype=float)
+    hat = np.array(variables[hat_name][:], dtype=float)
+    if hat.shape[0] == n:
+        return hat
+    if hat.shape[0] == n + 1:
+        return 0.5 * (hat[:-1] + hat[1:])
+    raise SystemExit(f"/!\\ ERROR /!\\ {hat_name} has {hat.shape[0]} points and the fields {n}")
+
+
+def level_heights(mnhFile:Dataset, n_levels:int) -> np.ndarray:
+    """Height of the mass levels in the transformed (terrain-following) space: variable level of the file, or the
+    middle of the ZHAT levels (flux levels; the last level above the top one)."""
+    variables = mnhFile.variables
+    if 'level' in variables and variables['level'].shape == (n_levels,):
+        return np.array(variables['level'][:], dtype=float)
+    zhat = np.array(variables['ZHAT'][:], dtype=float)
+    if zhat.shape[0] == n_levels + 1:
+        return 0.5 * (zhat[:-1] + zhat[1:])
+    if zhat.shape[0] == n_levels:
+        return np.append(0.5 * (zhat[:-1] + zhat[1:]), zhat[-1] + 0.5 * (zhat[-1] - zhat[-2]))
+    raise SystemExit(f"/!\\ ERROR /!\\ ZHAT has {zhat.shape[0]} levels and the fields {n_levels}")
+
+
+def find_orography(filePath, LAT:np.ndarray, LON:np.ndarray) -> tuple[np.ndarray|None, float|None, str|None]:
+    """Orography (ZS) and model top (ZTOP) of a file of the same simulation in the same folder (same name up to
+    the second dot, e.g. HUM25.2.*), whose grid contains the grid of the file (files written without the halo).
+    Returns (ZS on the grid of the file, ZTOP, name of the file) or (None, None, None)."""
+    from pathlib import Path
+    path = Path(filePath)
+    prefix = '.'.join(path.name.split('.')[:2]) + '.'
+    for other in sorted(path.parent.glob(prefix + '*.nc')):
+        if other == path:
+            continue
+        try:
+            with Dataset(other) as d:
+                if not {'ZS', 'latitude', 'longitude'} <= set(d.variables):
+                    continue
+                lat, lon = np.array(d['latitude'][:]), np.array(d['longitude'][:])
+                ny, nx = LAT.shape
+                # point of the other grid at the first point of the (sub)domain, then the whole (sub)domain
+                j0, i0 = np.unravel_index(np.argmin((lat - LAT[0, 0])**2 + (lon - LON[0, 0])**2), lat.shape)
+                if j0 + ny > lat.shape[0] or i0 + nx > lat.shape[1]:
+                    continue
+                if (np.allclose(lat[j0:j0 + ny, i0:i0 + nx], LAT, atol=1e-6)
+                        and np.allclose(lon[j0:j0 + ny, i0:i0 + nx], LON, atol=1e-6)):
+                    zs = np.array(d['ZS'][j0:j0 + ny, i0:i0 + nx], dtype=float)
+                    ztop = float(d['ZTOP'][...]) if 'ZTOP' in d.variables else None
+                    return zs, ztop, other.name
+        except OSError:
+            continue
+    return None, None, None
 
 
 def get_geometry(mnhFile:Dataset,
                  real_case:bool,
                  i_min:int, i_max:int,
                  j_min:int, j_max:int,
+                 filePath=None,
                  ):
-    X = mnhFile.variables['XHAT'][:][j_min:j_max]
-    Y = mnhFile.variables['YHAT'][:][i_min:i_max]
-    ZHAT = mnhFile.variables['ZHAT'][:] # height above ground (m)
+    """Coordinates of the mass points: X, Y (1D), altitude Z (3D, m) and latitude, longitude (2D).
+    Altitude of the terrain-following levels (Gal-Chen and Somerville): Z = ZS + z (1 - ZS / ZTOP), z being the
+    height of the level in the transformed space (variable level). Before Dec. 2026 the altitude was ZS + ZHAT:
+    the flux levels instead of the mass levels (half a level lower), and without the factor 1 - ZS / ZTOP."""
+    variables = mnhFile.variables
+    ny_all, nx_all = variables['PABST'].shape[-2:]
+    n_levels = variables['PABST'].shape[-3]
+    X = mass_point_coordinate(mnhFile, 'ni', 'XHAT', nx_all)[j_min:j_max]
+    Y = mass_point_coordinate(mnhFile, 'nj', 'YHAT', ny_all)[i_min:i_max]
+    z_level = level_heights(mnhFile, n_levels)
+    ztop = float(variables['ZTOP'][...]) if 'ZTOP' in variables else None
     if real_case :
-        ZS = mnhFile.variables['ZS'][:][i_min:i_max,j_min:j_max] # altitude (m) of model surface (ground)
-        LAT = mnhFile.variables['latitude'][:][i_min:i_max,j_min:j_max]
-        LON = mnhFile.variables['longitude'][:][i_min:i_max,j_min:j_max]
+        LAT = np.array(variables['latitude'][:][i_min:i_max,j_min:j_max])
+        LON = np.array(variables['longitude'][:][i_min:i_max,j_min:j_max])
+        if 'ZS' in variables:
+            ZS = np.array(variables['ZS'][:][i_min:i_max,j_min:j_max], dtype=float) # altitude (m) of the ground
+        else:
+            ZS, ztop_other, source = find_orography(filePath, LAT, LON) if filePath is not None else (None, None, None)
+            if ZS is not None:
+                print(f"\tZS is not in the file: orography read in {source} (same simulation, same grid)")
+                ztop = ztop if ztop is not None else ztop_other
+            else:
+                print("\t/!\\ WARNING /!\\ ZS (orography) is not in the file and no file of the same simulation with "
+                      "ZS was found in the folder: the altitudes are the heights above the ground")
+                ZS = np.zeros(LAT.shape)
     else :
-        ZS = np.zeros((X.shape[0],Y.shape[0])) # is null for idealized cases
+        ZS = np.zeros((Y.shape[0],X.shape[0])) # is null for idealized cases
         LAT =float('nan')
         LON = float('nan')
-    Z_3D = np.empty((ZHAT.shape[0],ZS.shape[0],ZS.shape[1]))
-    for level in range(ZHAT.shape[0]):
-        Z_3D[level,:,:]=ZS[:,:]+ZHAT[level]
+    if 'SLEVE' in variables and bool(np.array(variables['SLEVE'][...]).any()):
+        print("\t/!\\ WARNING /!\\ SLEVE vertical coordinate: altitudes computed with the Gal-Chen formula (approximate)")
+    stretch = (1. - ZS / ztop) if ztop else np.ones(ZS.shape)
+    Z_3D = ZS[None, :, :] + z_level[:, None, None] * stretch[None, :, :]
     return X, Y, Z_3D, LAT, LON
 
 
@@ -83,12 +206,16 @@ def get_pressure_temperature_density(mnhFile:Dataset,
     Th=mnhFile.variables['THT'][0,:,:,:][:,i_min:i_max,j_min:j_max]
     Th[np.where(Th==999.)] = float('nan')
     temperature_celsius = Th*((p/100000)**(0.4/1.4))-273.15
-    # Density
-    rhodref = mnhFile.variables['RHOREFZ'][:]
-    density_3D = np.ones(temperature_celsius.shape)
-    IKE = temperature_celsius.shape[0]
-    for k in range(IKE):    
-        density_3D[k,:,:]=rhodref[k]
+    # Dry air density: reference profile of the anelastic system (RHOREFZ), or, when it is not in the file
+    # (output files), from the pressure, temperature and water vapour: rho_d = p / (Rd T (1 + rv Rv/Rd))
+    if 'RHOREFZ' in mnhFile.variables and mnhFile.variables['RHOREFZ'].shape[0] == temperature_celsius.shape[0]:
+        rhodref = np.array(mnhFile.variables['RHOREFZ'][:], dtype=float)
+        density_3D = np.broadcast_to(rhodref[:, None, None], temperature_celsius.shape).copy()
+    else:
+        print("\tRHOREFZ is not in the file: dry air density computed from the pressure, temperature and water vapour")
+        rv = np.array(mnhFile.variables['RVT'][0,:,:,:][:,i_min:i_max,j_min:j_max], dtype=float)
+        RD, RV = 287.0597, 461.5250
+        density_3D = p / (RD * (temperature_celsius + 273.15) * (1. + rv * RV / RD))
     return p, temperature_celsius, density_3D
 
 

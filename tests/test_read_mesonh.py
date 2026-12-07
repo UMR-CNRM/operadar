@@ -120,7 +120,7 @@ def test_missing_two_moment_concentration_raises(tmp_path, mnh_file):
     shutil.copy(mnh_file, path)
     with netCDF4.Dataset(path, "a") as d:
         d.renameVariable("CRAIN", "OTHER")
-    with pytest.raises(KeyError):
+    with pytest.raises(SystemExit, match="CRAIN or CRAINT .*number concentration of rain"):
         read(path, micro="LIMC", moments=LIMC)
 
 
@@ -131,3 +131,74 @@ def test_one_moment_ice_without_cit_uses_800(tmp_path, mnh_file):
     with netCDF4.Dataset(path, "a") as d:
         d.renameVariable("CIT", "OTHER")
     np.testing.assert_allclose(read(path, micro="LIMC", moments=LIMC)[6]['ii'], 800.)
+
+
+
+# ----------------------------------------------------------------------------------------------------------
+# Missing variables, altitude of the levels, files without the halo (output files of MesoNH 6)
+# ----------------------------------------------------------------------------------------------------------
+def test_missing_variables_are_all_listed(tmp_path, mnh_file):
+    import shutil
+    path = tmp_path / "diag.nc"
+    shutil.copy(mnh_file, path)
+    with netCDF4.Dataset(path, "a") as d:
+        for name in ("RCT", "RRT", "RIT", "RST", "RGT", "RHT"):
+            d.renameVariable(name, "X" + name)
+    with pytest.raises(SystemExit) as error:
+        read(path)
+    message = str(error.value)
+    for name in ("RCT", "RRT", "RIT", "RST", "RGT"):
+        assert name in message
+    assert "diagnostic file" in message
+
+
+def test_altitude_of_the_mass_levels(tmp_path, mnh_file):
+    """Z = ZS + z (1 - ZS / ZTOP) at the mass levels (variable level), as the altitude ALT written by MesoNH."""
+    import shutil
+    path = tmp_path / "with_level.nc"
+    shutil.copy(mnh_file, path)
+    with netCDF4.Dataset(path, "a") as d:
+        d.createVariable("level", "f8", ("level",))[:] = np.arange(NZ) * 1000. + 500.
+        d.createVariable("ZTOP", "f8")[...] = 4000.
+    Z = read(path)[2]
+    np.testing.assert_allclose(Z[:, 0, 0], 10. + (np.arange(NZ) * 1000. + 500.) * (1. - 10. / 4000.))
+
+
+def test_file_without_halo_takes_the_orography_of_the_simulation(tmp_path, mnh_file):
+    """Output file of MesoNH 6 (halo and absorbing layers removed): XHAT and ZHAT have one point more than the
+    fields, no ZS, RHOREFZ nor CIT. ZS is read in another file of the same simulation on a larger grid."""
+    full = tmp_path / "EXP25.1.SEG01.001.nc"
+    import shutil
+    shutil.copy(mnh_file, full)
+    with netCDF4.Dataset(full, "a") as d:
+        d["ZS"][:] = np.arange(NJ * NI).reshape(NJ, NI) * 10.
+    out = tmp_path / "EXP25.1.SEG01.OUT.001.nc"
+    with netCDF4.Dataset(mnh_file) as src, netCDF4.Dataset(out, "w") as d:
+        nz, nj, ni = NZ - 1, NJ - 2, NI - 2
+        d.createDimension("time", 1); d.createDimension("level", nz); d.createDimension("level_w", nz + 1)
+        d.createDimension("nj", nj); d.createDimension("ni", ni); d.createDimension("ni_u", ni + 1)
+        d.createDimension("nj_v", nj + 1)
+        d.createVariable("XHAT", "f8", ("ni_u",))[:] = np.arange(ni + 1) * 2500.
+        d.createVariable("YHAT", "f8", ("nj_v",))[:] = np.arange(nj + 1) * 2500.
+        d.createVariable("ZHAT", "f8", ("level_w",))[:] = np.arange(nz + 1) * 1000.
+        d.createVariable("latitude", "f8", ("nj", "ni"))[:] = src["latitude"][1:-1, 1:-1]
+        d.createVariable("longitude", "f8", ("nj", "ni"))[:] = src["longitude"][1:-1, 1:-1]
+        t = d.createVariable("time", "f8", ("time",)); t.units = "seconds since 2023-06-12 00:00:00 +0:00"
+        t[:] = 46800.
+        for name in ("PABST", "THT", "RVT", "RCT", "RRT", "RIT", "RST", "RGT"):
+            d.createVariable(name, "f8", ("time", "level", "nj", "ni"))[:] = src[name][:, :nz, 1:-1, 1:-1]
+    X, Y, Z, lon, lat, M, Nc, Tc, p, qv = read(out)
+    assert X.shape == (NI - 2,) and np.allclose(X[:2], [1250., 3750.])      # middle of the XHAT points
+    with netCDF4.Dataset(full) as d:
+        zs = d["ZS"][1:-1, 1:-1]
+    np.testing.assert_allclose(Z[0], zs + 500.)                               # orography of the other file
+    np.testing.assert_allclose(Nc['ii'], 800.)                                # no CIT
+    rho = p / (287.0597 * (Tc + 273.15) * (1. + qv * 461.525 / 287.0597))
+    np.testing.assert_allclose(M['rr'], 1e-4 * rho)                           # density without RHOREFZ
+    # on a subdomain too (points strictly inside: lon 51, 52 and lat -19, -18)
+    Z_sub, lon_sub = (lambda r: (r[2], r[3]))(read(out, subDomain=[50.5, 52.5, -19.5, -17.5]))
+    assert lon_sub.shape == (2, 2)
+    with netCDF4.Dataset(full) as d:
+        np.testing.assert_allclose(Z_sub[0], d["ZS"][1:3, 1:3] + 500.)
+    from operadar.utils.formats_data import mesonh_date_time
+    assert str(mesonh_date_time(out)) == "2023-06-12 13:00:00"

@@ -27,16 +27,29 @@ def format_temporal_variable(filePath:Path,
         epygram_file.close()
         return Timestamp(date_time_file)
     elif model_type=='MesoNH' and real_case :
-        epygram.init_env()
-        epygram_file = epygram.formats.resource(filename=filePath, openmode = 'r',fmt='netCDFMNH') 
-        field = epygram_file.readfield('ZWS')
-        date_time_file = field.validity.get()
-        epygram_file.close()
-        return Timestamp(date_time_file)
+        return mesonh_date_time(filePath)
     elif model_type=='MesoNH' and not real_case :
         mnh_file = Dataset(filePath,'r')
         date_time_file = mnh_file.variables['time'][:]
         return date_time_file[0]
+
+
+
+def mesonh_date_time(filePath:Path) -> Timestamp:
+    """Date and time of a MesoNH file: variable time (with its units, 'seconds since ...'), or the validity of
+    the field ZWS read with epygram for files without this variable."""
+    from netCDF4 import num2date
+    with Dataset(filePath, 'r') as mnh_file:
+        if 'time' in mnh_file.variables and hasattr(mnh_file.variables['time'], 'units'):
+            time = mnh_file.variables['time']
+            value = num2date(time[:], time.units, getattr(time, 'calendar', 'standard'))[0]
+            return Timestamp(str(value))
+    epygram.init_env()
+    epygram_file = epygram.formats.resource(filename=filePath, openmode = 'r',fmt='netCDFMNH')
+    field = epygram_file.readfield('ZWS')
+    date_time_file = field.validity.get()
+    epygram_file.close()
+    return Timestamp(date_time_file)
 
 
 

@@ -171,6 +171,13 @@ def operadar(filename: str,
         return operadar_profiles(conf=conf, input_file_path=input_file_path, read_tables=read_tables,
                                  tables_content=tables_content, verbose=get_more_details,
                                  append_in_file=append_in_file, begin_timer=begin_program_timer)
+    # MesoNH 3D file: stop at once with the list of the missing variables, if any
+    if conf.model == 'MesoNH':
+        from netCDF4 import Dataset
+        from operadar.read.with_netCDF4 import check_mesonh_variables
+        with Dataset(input_file_path) as mnh_file:
+            check_mesonh_variables(mnh_file, hydrometeorMoments=conf.hydrometeors_moments, real_case=conf.real_case,
+                                   filePath=input_file_path)
     # Format temporal variable and output file name
     temporal_variable = format_temporal_variable(filePath=input_file_path,
                                                  model_type=conf.model,

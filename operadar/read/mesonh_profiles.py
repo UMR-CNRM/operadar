@@ -93,15 +93,12 @@ def read_mesonh_profiles(filePath: Path, hydrometeorMoments: dict[str, int], ver
         times = pd.DatetimeIndex([pd.Timestamp(str(t)) for t in
                                   num2date(time_var[:], time_var.units, getattr(time_var, 'calendar', 'standard'))])
 
+        check_profile_variables(profilers, hydrometeors, hydrometeorMoments, mesonh_names, filePath)
         names, lat, lon = [], [], []
         fields = {key: [] for key in ['Alt', 'Tc', 'p', 'qv', 'rho'] + list(MESONH_REFLECTIVITIES) + hydrometeors}
         conc = {h: [] for h in hydrometeors}
         for name, g in profilers.items():
             vp = g[PROFILE_SUBGROUP]
-            missing = [v for v in ['T', 'P', 'Rhod', 'ALT', 'Rv'] +
-                       [profile_variable_name(mesonh_names[h]) for h in hydrometeors] if v not in vp.variables]
-            if missing:
-                raise KeyError(f"profiler {name}: variables {missing} are not in the file")
             names.append(name)
             point = g[POINT_SUBGROUP] if POINT_SUBGROUP in g.groups else None
             lat.append(float(point['LAT'][...]) if point is not None and 'LAT' in point.variables else np.nan)
@@ -136,6 +133,33 @@ def read_mesonh_profiles(filePath: Path, hydrometeorMoments: dict[str, int], ver
     return profiles
 
 
+PROFILE_VARIABLES = {'T': 'temperature', 'P': 'pressure', 'Rhod': 'dry air density', 'ALT': 'altitude of the levels',
+                     'Rv': 'water vapour mixing ratio'}
+
+
+def check_profile_variables(profilers: dict, hydrometeors: list, hydrometeorMoments: dict, mesonh_names: dict,
+                            filePath) -> None:
+    """Stop with the list of the variables missing in the profiles (for each profiler), if any."""
+    from operadar.read.with_netCDF4 import HYDROMETEOR_NAMES
+    needed = dict(PROFILE_VARIABLES)
+    for h in hydrometeors:
+        needed[profile_variable_name(mesonh_names[h])] = f"mixing ratio of {HYDROMETEOR_NAMES.get(h, h)}"
+        if hydrometeorMoments.get(h, 1) == 2 and h in MESONH_CONCENTRATIONS:
+            needed[' or '.join(MESONH_CONCENTRATIONS[h])] = f"number concentration of {HYDROMETEOR_NAMES.get(h, h)}"
+    missing = {}
+    for name, g in profilers.items():
+        variables = g[PROFILE_SUBGROUP].variables
+        for var, what in needed.items():
+            if not any(v in variables for v in var.split(' or ')):
+                missing.setdefault((var, what), []).append(name)
+    if not missing:
+        return
+    lines = [f"\n/!\\ ERROR /!\\ The vertical profiles of {filePath} cannot be used: variables missing for the "
+             f"configuration (hydrometeors_moments = {hydrometeorMoments}):"]
+    lines += [f"    {var:<25s} {what}  (profilers: {', '.join(names)})" for (var, what), names in missing.items()]
+    raise SystemExit("\n".join(lines))
+
+
 def _profile_concentration(vp, h: str, hydrometeorMoments: dict[str, int], rho: np.ndarray,
                            profiler: str) -> np.ndarray:
     """Number concentration (m-3) of hydrometeor h along a profile (see get_concentrations of with_netCDF4)."""
@@ -144,8 +168,8 @@ def _profile_concentration(vp, h: str, hydrometeorMoments: dict[str, int], rho: 
             if name in vp.variables:
                 units = getattr(vp.variables[name], 'units', 'kg-1').replace(' ', '')
                 return _read(vp, name) * (1. if units in ('m-3', 'm^-3', '/m3') else rho)
-        raise KeyError(f"profiler {profiler}: {h} is 2-moment but its concentration "
-                       f"({MESONH_CONCENTRATIONS.get(h)}) is not in the file")
+        raise SystemExit(f"profiler {profiler}: {h} is 2-moment but its concentration "
+                         f"({MESONH_CONCENTRATIONS.get(h)}) is not in the file")
     if h == 'ii':
         if 'CIT' in vp.variables:
             return _read(vp, 'CIT')

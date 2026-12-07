@@ -99,7 +99,7 @@ def test_profiles_are_read_for_every_profiler_and_time(profiles_file):
 
 
 def test_missing_variable_is_reported(profiles_file):
-    with pytest.raises(KeyError, match="Rh"):      # hail asked, not in the file
+    with pytest.raises(SystemExit, match=r"Rh .*hail.*Lannion, prof0"):      # hail asked, not in the file
         profiles_module.read_mesonh_profiles(profiles_file, {**MOMENTS, 'hh': 1})
 
 
