@@ -1,3 +1,5 @@
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 """Experiment 4: content (expM) and concentration (expCC) steps of TmatInt, emulating operadar's
 linear interpolation of the linear coefficients in log10(M) and log10(N)."""
 import json, math, sys

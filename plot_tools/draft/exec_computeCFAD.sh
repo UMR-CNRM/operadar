@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 [ "$1" = "-h" -o "$1" = "--help" ] && echo "
   Before running compute_CFADs.sh code, you need to:
   * select the simulation and directory options in compute_CFADs.py

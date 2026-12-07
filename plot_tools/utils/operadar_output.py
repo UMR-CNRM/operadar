@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 """
 Read operadar output files (and gridded radar observations) for the analysis scripts of plot_tools:
 compute_cfad.py, plot_cfad.py, plot_output_check.py, plot_cross_section.py, plot_compare_outputs.py and

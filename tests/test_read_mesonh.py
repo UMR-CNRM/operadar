@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 """Reading of MesoNH netCDF files (operadar/read/mesonh.py, operadar/read/with_netCDF4.py) on a small synthetic
 file. Before Nov. 2026 MesoNH files could not be read at all (invalid annotation in with_netCDF4.py, functions
 called without their module), the last row and column of the domain were dropped, and qv was not read."""

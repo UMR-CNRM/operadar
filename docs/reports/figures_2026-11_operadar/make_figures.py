@@ -1,3 +1,5 @@
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 """Verification of operadar outputs (AROME, ICE3, C band): figures and statistics of the report
 docs/reports/2026-11_operadar_verification.md. Run from the repository root:
 

@@ -1,0 +1,87 @@
+\section{Configuration options}\label{sec:configuration}
+
+A configuration file is a copy of \code{configFiles/template.py} with other values (do not modify the template).
+Table~\ref{tab:options} lists all the options; \emph{required} options have no default value, the others can be
+left out of older configuration files. The same list, with the same values, is on the
+\wiki{Simulation-configuration}.
+
+{\small
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{4.1cm}>{\raggedright\arraybackslash}p{2.1cm}X}
+\caption{Options of the configuration file.}\label{tab:options}\\
+\toprule
+\tablehead
+Option & Default & Description \\
+\midrule
+\endfirsthead
+\toprule
+\tablehead
+Option & Default & Description \\
+\midrule
+\endhead
+\optiongroup{Files and model}
+\option{input_filePath}{required}{Folder of the model files, e.g.\ \code{"./modelFiles/AROME/"}.}
+\option{output_filePath}{required}{Folder of the output files, e.g.\ \code{"./operadarFiles/AROME/"}.}
+\option{path_tables}{required}{Folder of the lookup tables, e.g.\ \code{"./tables_generator/tables/David2026PhD/"}
+  (section~\ref{sec:tables}; snow research tables: section~\ref{sec:snow}).}
+\option{model}{required}{\code{'Arome'} or \code{'MesoNH'}.}
+\option{real_case}{required}{\code{True}, or \code{False} for Meso-NH idealized cases.}
+\option{subDomain}{required}{\code{[lon_min,lon_max,lat_min,lat_max]} (real case), \code{[i_min,i_max,j_min,j_max]}
+  (idealized case) or \code{None} (all the points). Large domains may not fit in memory.}
+\midrule
+\optiongroup{Microphysics}
+\option{microphysics_scheme}{required}{\code{'ICE3'}, \code{'ICJW'}, \code{'LIMA'} or \code{'LIMC'}, with an optional
+  name extension (e.g.\ \code{'LIMA_noHail'}): the four first characters select the tables. ICJW and LIMC are ICE3
+  and LIMA with the Wurtz et al.\ (2023) snow PSD.}
+\option{snow_psd}{None}{Snow PSD, an option of the scheme (the snow mass-size relation is the one of the scheme):
+  \code{None} (default PSD of the scheme: gamma PSD for ICE3 and LIMA, Wurtz et al.\ 2023 for ICJW and LIMC),
+  \code{'W23'} (Wurtz et al.\ 2023), \code{'F07ML'} or \code{'F07TR'} (Field et al.\ 2007 mid-latitude or tropical).
+  Reads the tables \code{TmatCoefInt_<ICE3 or LIMA>-<snow_psd>_1M_<band>ss}. Section~\ref{sec:snow}.}
+\option{hydrometeors_moments}{required}{Number of moments of each hydrometeor, e.g.\
+  \code{{'cc':1,'rr':1,'ss':1,'gg':1,'ii':1,'wg':1}}; add \code{'hh':1,'wh':1} for hail and wet hail (L to X
+  bands); LIMA 2 moments: \code{'cc':2,'rr':2,'ii':2}.}
+\option{cloud_water_over}{required}{\code{'land'} or \code{'sea'}: cloud water tables \code{cl} or \code{cs}.}
+\option{mixed_phase_parametrization}{required}{\code{'Fw_posg'} (graupel and hail of the mixed phase moved to wet
+  graupel and wet hail) or \code{'Fw_pos'} (rain also moved); \code{'T_pos'} is not available
+  (section~\ref{sec:computed}).}
+\midrule
+\optiongroup{Outputs}
+\option{dpol2add}{required}{List of variables among \code{['Zh','Zdr','Kdp','Rhohv','Ah','Av']}.}
+\option{save_netcdf_single_hydrometeor}{required}{\code{True}: also one output file per hydrometeor type.}
+\option{full_precision_output}{False}{\code{False}: values rounded to a useful precision before compression (files
+  2.4 times smaller); \code{True}: full float32 values.}
+\option{save_contents}{True}{\code{False}: the contents and concentrations of the model are not saved (files 1.7
+  times smaller).}
+\option{scattering_method}{required}{\code{'Tmatrix'} (only method currently used).}
+\midrule
+\optiongroup{Radar}
+\option{radar_band}{required}{\code{'L'}, \code{'S'}, \code{'C'}, \code{'X'}, \code{'Ku'}, \code{'K'}, \code{'Ka'} or
+  \code{'W'}.}
+\option{radar_K2}{None}{$|K|^2$ of the radar constant: \code{None} uses the conventional value of the band
+  (table~\ref{tab:k2}); a number sets the value used by the simulated radar.}
+\option{cnst_angle}{required}{Elevation ($^\circ$) when \code{radarloc = None}: 0 for a horizontal beam, 90 for a
+  vertically pointing radar at each grid point.}
+\option{radarloc}{required}{Radar location for the beam geometry (Meso-NH only): \code{'center'},
+  \code{[lat_radar,lon_radar]} or \code{None} (no beam geometry).}
+\option{distmax_rad}{required}{Maximum range (m) of the radar when \code{radarloc} is set.}
+\option{compute_attenuation}{False}{\code{True}: attenuated reflectivity \code{Zh_att} of a vertically pointing radar
+  (needs \code{'Ah'} in \code{dpol2add}).}
+\option{radar_altitude}{0}{Altitude (m) of the vertically pointing radar: ground, aircraft or orbit (e.g.\
+  393\,km for EarthCARE).}
+\option{sensitivity_threshold}{True}{\code{True}: \Zh, \Zdr, \Kdp, \rhohv{} (and \code{Zh_att}) set to NaN where
+  \Zh{} is below the minimum detectable reflectivity (section~\ref{sec:sensitivity}).}
+\option{Zmin_1km}{None}{Minimum detectable reflectivity at 1\,km (dBZ); \code{None}: default of the band
+  (table~\ref{tab:zmin}).}
+\bottomrule
+\end{xltabular}
+}
+
+\begin{tipbox}[Good to know]
+\begin{itemize}[leftmargin=*]
+\item The attenuation is integrated along the vertical whatever \code{cnst_angle}: use \code{cnst_angle = 90} so
+      that \Zdr{} and \Kdp{} are those of the same vertical geometry.
+\item \code{radarloc} is only used with Meso-NH; for AROME, \code{cnst_angle} gives the elevation at every grid
+      point.
+\item The output file records the options in its global attributes (\code{radar_band}, \code{radar_K2},
+      \code{mixed_phase_type}, \code{tables_configuration}, \code{output_precision}\ldots).
+\end{itemize}
+\end{tipbox}

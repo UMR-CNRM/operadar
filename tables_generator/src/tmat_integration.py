@@ -1,0 +1,460 @@
+#!/usr/bin/env python3
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
+"""Integration of the single-particle scattering tables over the particle size distribution (PSD).
+
+Python version of TmatInt (TmatrixIntegration.f90), same algorithm and same results (see the regression test
+tests/tables_generator/test_tmat_integration.py). It reads a TmatCoefDiff_<band><type>.nc table and writes
+TmatCoefInt_<name>_<n>M_<band><type>.nc directly (melting species: rain constants only, no rain table), with the
+same variables, grid and attributes as the NetCDF files converted from the TmatInt text output.
+
+The snow PSD is an option of the microphysics scheme (``snow_psd``), not a scheme of its own:
+
+    scheme ICE3 or LIMA (constants param/<scheme>_constants.txt)
+    snow_psd None    gamma PSD of the scheme (N0 = C lambda^x for 1-moment species)
+             'W23'   Wurtz et al. (2023): slope parameter function of the temperature, nu_s = 1.3
+                     (TmatInt CCLOUD ICJW = ICE3 + W23 and LIMC = LIMA + W23)
+             'F07ML' Field et al. (2007), mid-latitude
+             'F07TR' Field et al. (2007), tropical
+
+The snow PSD option applies to snow (ss) and to the solid part of melting snow (ws); the other species do not
+depend on it. Tables with a snow PSD option are named TmatCoefInt_<scheme>-<snow_psd>_<n>M_<band><type>.nc
+(e.g. TmatCoefInt_ICE3-F07ML_1M_Wss.nc), the mass-size relation of snow being the one of the scheme.
+
+Algorithm (as TmatInt), for each temperature, elevation, third parameter P3 (liquid water fraction Fw for
+1-moment species, concentration for 2-moment species and pristine ice) and content M:
+  step 0: Riemann sums over the diameters of the table of the mass of the solid and liquid parts
+          (M_ss, M_rr with the volume of the melted particle, M_ss2, M_rr2 with the mass-size relations);
+          Mfrac = (M_ss2 + M_rr2) / M is the fraction of M inside the diameter range of the table
+  step 1: PSDs corrected by (1 - Fw) M / M_ss and Fw M / M_rr, combined for the melting species
+          (Szyrmer and Zawadzki 1999), content Mint (Mint2) of the combined PSD
+  step 2: PSD (uncorrected) times M / Mint (M / Mint2), integrals of the scattering coefficients with the
+          equivalent diameter steps, radar variables from the integrated coefficients.
+Differences with TmatInt: double precision (TmatInt sums in single precision: rhohv of extremely small signals
+was Infinity), the radar variables are rounded to 4 significant digits as in the text output of TmatInt.
+
+usage:
+    python tmat_integration.py TABLE_FOLDER TYPE BAND SCHEME MOMENT [--snow-psd F07ML] [--jobs 8]
+                               [--tc FIRST LAST] [--out FILE.nc]
+TABLE_FOLDER is a folder of tables_generator/tables/ (or a path), SCHEME is ICE3, LIMA, or the TmatInt names
+ICJW / LIMC (= ICE3 / LIMA with snow_psd W23), MOMENT is 1M or 2M (pristine ice is always 2-moment).
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+import time
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+import numpy as np
+from scipy.special import gamma
+
+HERE = Path(__file__).resolve().parent
+PARAM = HERE.parent / "param"
+TABLES = HERE.parent / "tables"
+
+# content M (kg m-3) and concentration (m-3) grids of the integrated tables (as TmatInt)
+EXPM = (-7.0, 0.02, -1.5)
+EXPCC = (0.0, 0.1, 9.0)
+MUMAX = 15.0
+
+SCHEMES = ("ICE3", "LIMA")
+SNOW_PSDS = ("W23", "F07ML", "F07TR")
+LEGACY_SCHEMES = {"ICJW": ("ICE3", "W23"), "LIMC": ("LIMA", "W23"),
+                  "F7ML": ("ICE3", "F07ML"), "F7TR": ("ICE3", "F07TR")}
+SNOW_TYPES = ("ss", "ws")
+W23_NU = 1.3  # shape parameter of the Wurtz et al. (2023) snow PSD (ICJW/LIMC_constants.txt)
+
+VARS = ("sighh", "sigvv", "kdp", "Ah", "Av", "sighhR", "sigvvR", "kdpR", "AhR", "AvR")
+OUT_COLUMNS = ["Tc", "ELEV", "P3", "M", "RR", "sighh", "sigvv", "REdeltaco", "IMdeltaco", "zhh", "zdr", "kdp",
+               "rhohv", "Ah", "Av", "sighhR", "sigvvR", "REdeltacoR", "IMdeltacoR", "zhhR", "zdrR", "kdpR",
+               "rhohvR", "AhR", "AvR", "Mfrac"]
+
+
+# ----------------------------------------------------------------------------------------------------------
+# Names and constants
+# ----------------------------------------------------------------------------------------------------------
+def resolve_scheme(scheme: str, snow_psd: str | None = None) -> tuple[str, str | None]:
+    """(scheme, snow_psd) from a scheme name, possibly a TmatInt name (ICJW, LIMC, F7ML, F7TR)."""
+    if scheme in LEGACY_SCHEMES:
+        base, default = LEGACY_SCHEMES[scheme]
+        if snow_psd not in (None, default):
+            raise ValueError(f"scheme {scheme} already sets the snow PSD {default}, not {snow_psd}")
+        scheme, snow_psd = base, default
+    if scheme not in SCHEMES:
+        raise ValueError(f"scheme {scheme!r}: must be one of {SCHEMES} (or {tuple(LEGACY_SCHEMES)})")
+    if snow_psd is not None and snow_psd not in SNOW_PSDS:
+        raise ValueError(f"snow_psd {snow_psd!r}: must be None or one of {SNOW_PSDS}")
+    return scheme, snow_psd
+
+
+def table_micro_name(scheme: str, snow_psd: str | None, typeh: str) -> str:
+    """Name of the scheme in the integrated table name: <scheme> or <scheme>-<snow_psd> (snow types only)."""
+    scheme, snow_psd = resolve_scheme(scheme, snow_psd)
+    return f"{scheme}-{snow_psd}" if (snow_psd and typeh in SNOW_TYPES) else scheme
+
+
+def read_constants(scheme: str, typeh: str) -> dict:
+    """PSD constants a, b, alpha, nu, x, C, c, d of one species (param/<scheme>_constants.txt)."""
+    path = PARAM / f"{scheme}_constants.txt"
+    names = ("a", "b", "alpha", "nu", "x", "C", "cc", "dd")
+    with open(path) as f:
+        next(f)
+        for line in f:
+            w = line.split()
+            if w and w[0] == typeh:
+                return dict(zip(names, map(float, w[1:9])))
+    raise ValueError(f"type {typeh} not found in {path}")
+
+
+# ----------------------------------------------------------------------------------------------------------
+# PSD (subroutine PSD of TmatInt), vectorised: M, D, P3 broadcastable arrays, D in m, M in kg m-3, N in m-4
+# ----------------------------------------------------------------------------------------------------------
+def _gamma_n0_lambda_1m(M, k):
+    lamb = (M * gamma(k["nu"]) / (k["a"] * k["C"] * gamma(k["nu"] + k["b"] / k["alpha"]))) ** (1.0 / (k["x"] - k["b"]))
+    return k["C"] * lamb ** k["x"], lamb
+
+
+def _gamma_n0_lambda_2m(M, P3, k):
+    lamb = (k["a"] * P3 * gamma(k["nu"] + k["b"] / k["alpha"]) / (M * gamma(k["nu"]))) ** (1.0 / k["b"])
+    return P3, lamb
+
+
+def _f07_moment(n):
+    """A(n), B(n), C(n) of Field et al. (2007): M_n = A exp(B Tc) M2^C."""
+    a = np.exp(13.6 - 7.76 * n + 0.479 * n ** 2)
+    b = -0.0361 + 0.0151 * n + 0.00149 * n ** 2
+    c = 0.807 + 0.00581 * n + 0.0457 * n ** 2
+    return a, b, c
+
+
+def psd(M, D, Tk, scheme, snow_psd, P3, typeh, k, nmoments):
+    """N(D) (m-4) of the species typeh for the content M: subroutine PSD of TmatInt."""
+    snow = snow_psd is not None and typeh in SNOW_TYPES
+    if snow and snow_psd in ("F07ML", "F07TR"):
+        # Field et al. (2007): N(D) = M2^4/M3^3 phi23(D M2/M3), M_n = A(n) exp(B(n) Tc) M2^C(n), Tc in [-60, 0]
+        tc = min(max(Tk - 273.15, -60.0), 0.0)
+        a, b, c = _f07_moment(k["b"])
+        M2 = (M / k["a"] * np.exp(-b * tc) / a) ** (1.0 / c)
+        a, b, c = _f07_moment(3.0)
+        M3 = a * np.exp(b * tc) * M2 ** c
+        x = D * M2 / M3
+        if snow_psd == "F07ML":
+            phi = 141.0 * np.exp(-16.8 * x) + 102.0 * x ** 2.07 * np.exp(-4.82 * x)
+        else:
+            phi = 152.0 * np.exp(-12.4 * x) + 3.28 * x ** (-0.78) * np.exp(-1.94 * x)
+        return phi * M2 ** 4 / M3 ** 3
+    if snow and snow_psd == "W23":
+        # Wurtz et al. (2023), eqs 6 and 8, and eq III.7 of the PhD of J. Wurtz
+        k = dict(k, nu=W23_NU)
+        nu, al = k["nu"], k["alpha"]
+        lamb_mp = 10 ** (14.554 - 0.0423 * Tk) if Tk > 263.15 else 10 ** (6.226 - 0.0106 * Tk)
+        lamb = lamb_mp / (2 * np.sqrt(2.0)) * np.sqrt(gamma(nu + 2 / al) * gamma(nu + 4 / al)
+                                                      / (gamma(nu + 1 / al) * gamma(nu + 3 / al)))
+        n0 = M * gamma(nu) * lamb ** k["b"] / (k["a"] * gamma(nu + k["b"] / al))
+    elif scheme == "ICE3":
+        n0, lamb = _gamma_n0_lambda_2m(M, P3, k) if typeh == "ii" else _gamma_n0_lambda_1m(M, k)
+    else:  # LIMA
+        n0, lamb = _gamma_n0_lambda_1m(M, k) if nmoments == 1 else _gamma_n0_lambda_2m(M, P3, k)
+    nu, al = k["nu"], k["alpha"]
+    return n0 * (al / gamma(nu)) * lamb ** (al * nu) * D ** (al * nu - 1) * np.exp(-(lamb * D) ** al)
+
+
+def _psd_or_zero(M, D, Tk, scheme, snow_psd, P3, typeh, k, nmoments):
+    """PSD where M > 0, 0 elsewhere (as the IF (M .GT. 0) of TmatInt)."""
+    M = np.asarray(M, dtype=float)
+    pos = M > 0
+    with np.errstate(all="ignore"):
+        n = psd(np.where(pos, M, 1.0), D, Tk, scheme, snow_psd, P3, typeh, k, nmoments)
+    return np.where(pos, n, 0.0)
+
+
+# ----------------------------------------------------------------------------------------------------------
+# Radar constant and radar variables (COMPUTE_VARPOL of TmatInt)
+# ----------------------------------------------------------------------------------------------------------
+# |K|^2 of the radar constant: conventional value of the radar band, as the radar processing and operadar
+# (same values as operadar/radar/dielectric_factor.py, Tmatrix.f and TmatrixIntegration.f90):
+# (shortest wavelength of the band in mm, |K|^2, bands)
+K2_BANDS = ((25.0, 0.93, "L, S, C, X"), (17.5, 0.925, "Ku"), (10.0, 0.92, "K"), (5.0, 0.88, "Ka"), (0.0, 0.75, "W"))
+
+
+def conventional_K2(lam_mm):
+    for lam_min, k2, _ in K2_BANDS:
+        if lam_mm > lam_min:
+            return k2
+    raise ValueError(f"wavelength {lam_mm} mm")
+
+
+def radar_constant(lam_m, K2=None):
+    """1e12 lambda^4 / (|K|^2 pi^5) (mm4), |K|^2 = conventional value of the band (K2 = None) or K2. Before
+    12/2026 TmatInt used |K|^2 of water at each temperature with the real part of the refractive index only."""
+    if K2 is None:
+        K2 = conventional_K2(lam_m * 1e3)
+    return 1e12 * lam_m ** 4 / (K2 * np.pi ** 5)
+
+
+def compute_varpol(sighh, sigvv, radar_cnst, deltaco):
+    """Zh (dBZ), Zdr (dB), rhohv; -999 where a cross section is not positive."""
+    with np.errstate(all="ignore"):
+        zhh = np.where(sighh > 0, 10 * np.log10(radar_cnst * sighh), -999.0)
+        zvv = np.where(sigvv > 0, 10 * np.log10(radar_cnst * sigvv), -999.0)
+        ok = (sighh > 0) & (sigvv > 0)
+        zdr = np.where(ok, zhh - zvv, -999.0)
+        rhohv = np.where(ok, 4 * np.pi * np.abs(deltaco) / np.sqrt(sighh * sigvv), -999.0)
+    return zhh, zdr, rhohv
+
+
+# ----------------------------------------------------------------------------------------------------------
+# Integration
+# ----------------------------------------------------------------------------------------------------------
+def _bounds(x):
+    """Lower and upper bounds of the diameter steps (TmatInt): 0 below the first diameter, symmetric above the
+    last one. x: (..., nD)."""
+    inf = np.concatenate([np.zeros_like(x[..., :1]), x[..., :-1]], axis=-1)
+    sup = np.concatenate([x[..., 1:], 2 * x[..., -1:] - inf[..., -1:]], axis=-1)
+    return inf, sup
+
+
+class Integrator:
+    """Integration of one TmatCoefDiff table: see integrate_block."""
+
+    def __init__(self, diff_nc, typeh, scheme, moment, snow_psd=None):
+        import xarray as xr
+
+        self.scheme, self.snow_psd = resolve_scheme(scheme, snow_psd)
+        self.typeh = typeh
+        self.nmoments = 2 if typeh == "ii" else {"1M": 1, "2M": 2}[moment]
+        self.moment = moment
+        self.k = read_constants(self.scheme, typeh)
+        self.k_rr = read_constants(self.scheme, "rr")
+        self.diff_nc = str(diff_nc)
+        with xr.open_dataset(diff_nc) as ds:
+            if ds.attrs.get("table_kind") != "TmatCoefDiff":
+                raise ValueError(f"{diff_nc}: not a TmatCoefDiff table")
+            self.attrs = dict(ds.attrs)
+            self.tc = ds.Tc.values.astype(float)
+            self.elev = ds.ELEV.values.astype(float)
+            self.fw_table = ds.Fw.values.astype(float)
+        a = self.attrs
+        self.lam_m = float(a["LAM"]) * 1e-3
+        self.K2 = conventional_K2(float(a["LAM"]))
+        self.radar_cnst = radar_constant(self.lam_m, self.K2)
+        n = lambda p: int(round((a[p + "max"] - a[p + "min"]) / a[p + "step"])) + 1  # noqa: E731
+        self.nTc, self.nELEV, self.nFw = n("Tc"), n("ELEV"), n("Fw")
+        self.Tcs = a["Tcmin"] + np.arange(self.nTc) * a["Tcstep"]
+        self.ELEVs = a["ELEVmin"] + np.arange(self.nELEV) * a["ELEVstep"]
+        self.M = 10.0 ** (EXPM[0] + np.arange(int(round((EXPM[2] - EXPM[0]) / EXPM[1])) + 1) * EXPM[1])
+        if self.nmoments == 2:
+            ncc = int(round((EXPCC[2] - EXPCC[0]) / EXPCC[1])) + 1
+            self.P3 = 10.0 ** (EXPCC[0] + np.arange(ncc) * EXPCC[1])
+            self.idFw = np.zeros(ncc, dtype=int)
+            self.Fw = np.full(ncc, a["Fwmin"])
+            self.p3_name = "N"
+        else:
+            self.P3 = a["Fwmin"] + np.arange(self.nFw) * a["Fwstep"]
+            self.idFw = np.arange(self.nFw)
+            self.Fw = self.P3.copy()
+            self.p3_name = "Fw"
+
+    # --- one block of temperatures ---
+    def integrate_block(self, idtc_list):
+        """Integrated variables for the temperature indexes idtc_list: dict of arrays (nTc_block, nELEV, nP3, nM)."""
+        import xarray as xr
+
+        cols = ["Dm", "Deqm", "Deqr", "Deqrm", "REdeltaco", "IMdeltaco", "REdeltacoR", "IMdeltacoR", *VARS]
+        shape = (len(idtc_list), self.nELEV, len(self.P3), len(self.M))
+        out = {c: np.zeros(shape) for c in OUT_COLUMNS[4:]}
+        M = self.M[None, :, None]                       # (1, nM, 1)
+        Fw = self.Fw[:, None, None]                     # (nP3, 1, 1)
+        P3 = self.P3[:, None, None]
+        k, kr = self.k, self.k_rr
+        wet = self.typeh in ("wg", "ws")
+        pi6 = 1000 * np.pi / 6
+        with xr.open_dataset(self.diff_nc) as ds:
+            for ib, itc in enumerate(idtc_list):
+                Tk = self.Tcs[itc] + 273.15
+                rc = self.radar_cnst
+                block = {c: ds[c].isel(Tc=itc).values.astype(np.float64) for c in cols}  # (nELEV, nFw, nD)
+                D = ds.D.values.astype(np.float64) * 1e-3
+                for ie in range(self.nELEV):
+                    g = {c: block[c][ie][self.idFw][:, None, :] for c in cols}  # (nP3, 1, nD)
+                    Dm, Deqm, Deqr, Deqrm = (g[c] * 1e-3 for c in ("Dm", "Deqm", "Deqr", "Deqrm"))
+                    Dd = D[None, None, :]
+                    i, s = _bounds(Dm)
+                    wDm = (s - i) / 2
+                    i, s = _bounds(Deqrm)
+                    wDeqrm = (s - i) / 2
+                    i, s = _bounds(Deqm)
+                    wDeqm = (s - i) / 2
+                    with np.errstate(all="ignore"):
+                        # step 0
+                        Mss_in, Mrr_in = (1 - Fw) * M, Fw * M
+                        n_ss = _psd_or_zero(Mss_in, Dm, Tk, self.scheme, self.snow_psd, P3, self.typeh, k,
+                                            self.nmoments)
+                        n_rr = _psd_or_zero(Mrr_in, Deqrm, Tk, self.scheme, self.snow_psd, P3, "rr", kr,
+                                            self.nmoments)
+                        vol = pi6 * Deqr ** 3
+                        M_ss = np.sum(vol * n_ss * wDm, axis=-1, keepdims=True)
+                        M_rr = np.sum(vol * n_rr * wDeqrm, axis=-1, keepdims=True)
+                        M_ss2 = np.sum(k["a"] * Dm ** k["b"] * n_ss * wDm, axis=-1, keepdims=True)
+                        M_rr2 = np.sum(kr["a"] * Deqrm ** kr["b"] * n_rr * wDeqrm, axis=-1, keepdims=True)
+                        mfrac = (M_ss2 + M_rr2) / M
+                        # step 1
+                        phi = 0.246 * Fw + (1 - 0.246) * Fw ** 7
+                        vtr = kr["cc"] * Deqr ** kr["dd"]
+                        vts = k["cc"] * Dd ** k["dd"]
+                        vtm = phi * vtr + (1 - phi) * vts
+                        n_ss1 = np.where(M_ss > 0, Mss_in / M_ss, 1.0) * n_ss
+                        n_ss2 = np.where(M_ss2 > 0, Mss_in / M_ss2, 1.0) * n_ss
+                        n_rr1 = np.where(M_rr > 0, Mrr_in / M_rr, 1.0) * n_rr
+                        n_rr2 = np.where(M_rr2 > 0, Mrr_in / M_rr2, 1.0) * n_rr
+                        N1 = (1 - Fw) * n_ss1 * (vts / vtm) + Fw * n_rr1 * (vtr / vtm)
+                        N12 = (1 - Fw) * n_ss2 * (vts / vtm) + Fw * n_rr2 * (vtr / vtm)
+                        Mint = np.sum(vol * N1 * wDeqrm, axis=-1, keepdims=True)
+                        Mint2 = np.sum(kr["a"] * Deqrm ** kr["b"] * N12 * wDeqm, axis=-1, keepdims=True)
+                        # step 2
+                        if wet:
+                            N = (1 - Fw) * n_ss * (vts / vtm) + Fw * n_rr * (vtr / vtm)
+                        else:
+                            vtm = vts
+                            N = _psd_or_zero(np.broadcast_to(M, Mss_in.shape), Dm, Tk, self.scheme,
+                                             self.snow_psd, P3, self.typeh, k, self.nmoments)
+                        pos = Mint > 0
+                        N2 = np.where(pos, M / Mint2, 1.0) * N
+                        N = np.where(pos, M / Mint, 1.0) * N
+                        RR = np.sum(vol * N * vtm * 3600 * wDeqrm, axis=-1)
+                        w = N2 * wDeqm
+                        res = {v: np.sum(g[v] * w, axis=-1) for v in VARS}
+                        for v in ("REdeltaco", "IMdeltaco", "REdeltacoR", "IMdeltacoR"):
+                            res[v] = np.sum(g[v] * w, axis=-1)
+                    bad = np.isnan(res["sighh"])
+                    for v in res:
+                        res[v] = np.where(bad, 0.0, res[v])
+                    zhh, zdr, rhohv = compute_varpol(res["sighh"], res["sigvv"], rc,
+                                                     res["REdeltaco"] + 1j * res["IMdeltaco"])
+                    zhhR, zdrR, rhohvR = compute_varpol(res["sighhR"], res["sigvvR"], rc,
+                                                        res["REdeltacoR"] + 1j * res["IMdeltacoR"])
+                    res.update(RR=RR, zhh=zhh, zdr=zdr, rhohv=rhohv, zhhR=zhhR, zdrR=zdrR, rhohvR=rhohvR,
+                               Mfrac=mfrac[..., 0])
+                    for v in out:
+                        out[v][ib, ie] = res[v]
+        return out
+
+
+def _run_block(args):
+    integrator, idtc = args
+    return idtc, integrator.integrate_block(idtc)
+
+
+def round_sig(x, digits):
+    """Round to a number of significant digits (Fortran formats E10.4: 4 digits, E9.3: 3 digits)."""
+    x = np.asarray(x, dtype=np.float64)
+    with np.errstate(all="ignore"):
+        e = np.floor(np.log10(np.abs(np.where((x == 0) | ~np.isfinite(x), 1.0, x)))) + 1
+        f = 10.0 ** (digits - e)
+        return np.where(np.isfinite(x) & (x != 0), np.round(x * f) / f, x)
+
+
+def _f(x, w, d):
+    return f"{x:{w}.{d}f}"
+
+
+def integrate(diff_nc, typeh, scheme, moment, out_nc, snow_psd=None, tc_range=None, jobs=1,
+              full_precision=False, verbose=True):
+    """Integrate TmatCoefDiff table diff_nc over the PSD, write the TmatCoefInt NetCDF table out_nc."""
+    import xarray as xr
+
+    t0 = time.time()
+    it = Integrator(diff_nc, typeh, scheme, moment, snow_psd)
+    idtc = list(range(it.nTc))
+    if tc_range is not None:
+        idtc = [i for i in idtc if tc_range[0] <= i <= tc_range[1]]
+    if verbose:
+        print(f"Integration of {diff_nc} over the {table_micro_name(it.scheme, it.snow_psd, typeh)} "
+              f"{it.nmoments}-moment PSD ({len(idtc)} temperatures, {jobs} processes)", flush=True)
+    chunks = [idtc[i::jobs] for i in range(jobs)] if jobs > 1 else [idtc]
+    chunks = [c for c in chunks if c]
+    res = {}
+    if jobs > 1:
+        with ProcessPoolExecutor(jobs) as ex:
+            for c, r in ex.map(_run_block, [(it, c) for c in chunks]):
+                for j, i in enumerate(c):
+                    res[i] = {v: r[v][j] for v in r}
+    else:
+        r = it.integrate_block(idtc)
+        res = {i: {v: r[v][j] for v in r} for j, i in enumerate(idtc)}
+
+    values = {}
+    for v in OUT_COLUMNS[4:]:
+        arr = np.stack([res[i][v] for i in idtc])
+        if not full_precision:
+            arr = round_sig(arr, 4)
+        a32 = arr.astype(np.float32)
+        lost = ((a32 == 0) & (arr != 0)) | (np.isinf(a32) & np.isfinite(arr))
+        values[v] = arr if lost.any() else a32
+    a = it.attrs
+    micro = table_micro_name(it.scheme, it.snow_psd, typeh)
+    coords = {"Tc": np.round(it.Tcs[idtc], 1), "ELEV": np.round(it.ELEVs, 1),
+              it.p3_name: round_sig(it.P3, 3), "M": round_sig(it.M, 4)}
+    dims = ["Tc", "ELEV", it.p3_name, "M"]
+    head1 = ("micro;canting;SIGBETA;DIEL;ARfunc;ARcnst;DSTYfunc;LAM;Frim;ELEVmin;ELEVstep;ELEVmax;Tcmin;Tcstep;"
+             "Tcmax;expMmin;expMstep;expMmax;expCCmin;expCCstep;expCCmax;Fwmin;Fwstep;Fwmax")
+    head2 = ";".join([micro, a["canting"], _f(a["SIGBETA"], 4, 1), a["DIEL"], a["ARfunc"], _f(a["ARcnst"], 4, 2),
+                      a["DSTYfunc"], _f(a["LAM"], 6, 2), _f(a["Frim"], 5, 1)]
+                     + [_f(a[p], 6, 2) for p in ("ELEVmin", "ELEVstep", "ELEVmax", "Tcmin", "Tcstep", "Tcmax")]
+                     + [_f(x, 6, 2) for x in (*EXPM, *EXPCC)]
+                     + [_f(a[p], 6, 2) for p in ("Fwmin", "Fwstep", "Fwmax")])
+    attrs = {"micro": micro}
+    for p in ("canting", "SIGBETA", "DIEL", "ARfunc", "ARcnst", "DSTYfunc", "LAM", "Frim", "ELEVmin", "ELEVstep",
+              "ELEVmax", "Tcmin", "Tcstep", "Tcmax"):
+        attrs[p] = a[p]
+    attrs.update(expMmin=EXPM[0], expMstep=EXPM[1], expMmax=EXPM[2], expCCmin=EXPCC[0], expCCstep=EXPCC[1],
+                 expCCmax=EXPCC[2], Fwmin=a["Fwmin"], Fwstep=a["Fwstep"], Fwmax=a["Fwmax"],
+                 header_line1=head1, header_line2=head2, header_line3=";".join(OUT_COLUMNS),
+                 table_kind="TmatCoefInt", columns=" ".join(OUT_COLUMNS), scheme=it.scheme,
+                 snow_psd=str(it.snow_psd) if (it.snow_psd and typeh in SNOW_TYPES) else "none",
+                 moments=it.nmoments, source_diff_table=os.path.basename(str(diff_nc)),
+                 integration="tmat_integration.py (Python version of TmatInt)",
+                 K2=it.K2, K2_convention="zhh, zhhR: radar constant with the conventional |K|^2 of the band")
+    ds = xr.Dataset({v: (dims, values[v]) for v in values}, coords=coords, attrs=attrs)
+    units = {"Tc": "degC", "ELEV": "degree", "Fw": "1", "N": "m-3", "M": "kg m-3"}
+    for d in dims:
+        ds[d].attrs["units"] = units[d]
+    enc = {v: {"zlib": True, "complevel": 4, "shuffle": True} for v in values}
+    tmp = str(out_nc) + ".part"
+    ds.to_netcdf(tmp, encoding=enc, format="NETCDF4")
+    os.replace(tmp, out_nc)
+    if verbose:
+        print(f"  -> {out_nc} ({time.time() - t0:.0f} s)", flush=True)
+    return str(out_nc)
+
+
+def default_output(folder: Path, typeh, band, scheme, moment, snow_psd=None):
+    scheme_r, snow_r = resolve_scheme(scheme, snow_psd)
+    nmom = "2M" if moment == "2M" else "1M"
+    return folder / f"TmatCoefInt_{table_micro_name(scheme_r, snow_r, typeh)}_{nmom}_{band}{typeh}.nc"
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    p.add_argument("folder", help="folder of tables_generator/tables/ (or path) with TmatCoefDiff_<band><type>.nc")
+    p.add_argument("typeh")
+    p.add_argument("band")
+    p.add_argument("scheme", help="ICE3 or LIMA (or ICJW, LIMC, F7ML, F7TR: TmatInt names)")
+    p.add_argument("moment", choices=["1M", "2M"])
+    p.add_argument("--snow-psd", choices=SNOW_PSDS, default=None)
+    p.add_argument("--tc", nargs=2, type=int, metavar=("FIRST", "LAST"), help="temperature indexes (0-based)")
+    p.add_argument("--out", help="output NetCDF file")
+    p.add_argument("--jobs", type=int, default=1)
+    p.add_argument("--full-precision", action="store_true", help="do not round to 4 significant digits")
+    a = p.parse_args(argv)
+    folder = Path(a.folder) if Path(a.folder).is_dir() else TABLES / a.folder
+    diff = folder / f"TmatCoefDiff_{a.band}{a.typeh}.nc"
+    out = a.out or default_output(folder, a.typeh, a.band, a.scheme, a.moment, a.snow_psd)
+    integrate(diff, a.typeh, a.scheme, a.moment, out, a.snow_psd, a.tc, a.jobs, a.full_precision)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

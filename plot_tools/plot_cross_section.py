@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 """
 Vertical cross-sections of an operadar output (or of a gridded file): radar variables with the isotherms, and
 optionally the hydrometeor contents. A small map of the column maximum of Zh shows where the section is.

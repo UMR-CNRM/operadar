@@ -1,12 +1,17 @@
 # Publish docs/wiki/*.md to the GitHub wiki when they change on master. The wiki is a copy: edit the pages in
 # docs/wiki/ of the repository (pull request), not on the wiki, where the changes would be overwritten.
 # Pages that exist only on the wiki are kept.
+# The PDF documentation is built from docs/latex/ with Tectonic and published on the wiki as
+# operadar_documentation.pdf (link: https://raw.githubusercontent.com/wiki/<owner>/<repo>/operadar_documentation.pdf).
+# On pull requests the PDF is only built, to check that it compiles.
 name: wiki
 
 on:
   push:
     branches: [master]
-    paths: ["docs/wiki/**"]
+    paths: ["docs/wiki/**", "docs/latex/**"]
+  pull_request:
+    paths: ["docs/latex/**"]
   workflow_dispatch:
 
 permissions:
@@ -17,12 +22,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Copy docs/wiki to the wiki
+      - name: Build the PDF documentation
+        run: |
+          curl --proto '=https' --tlsv1.2 -fsSL https://drop-sh.fullyjustified.net | sh
+          cd docs/latex
+          ../../tectonic -X compile operadar_documentation.tex
+      - name: Copy docs/wiki and the PDF to the wiki
+        if: github.event_name != 'pull_request'
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           git clone "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.wiki.git" wiki
           cp docs/wiki/*.md wiki/
+          cp docs/latex/operadar_documentation.pdf wiki/
           cat > wiki/_Footer.md <<FOOTER
           These pages are generated from [docs/wiki/](https://github.com/${GITHUB_REPOSITORY}/tree/master/docs/wiki) of the repository: edit them there (pull request), changes made on the wiki are overwritten.
           FOOTER

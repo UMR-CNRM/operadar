@@ -1,3 +1,5 @@
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 """Tests of the lookup-table generator (tables_generator/ + generate_tables.sh).
 
 Run from the repository root with:
@@ -46,6 +48,21 @@ def binaries(tmp_path_factory):
 @pytest.fixture
 def sandbox(tmp_path, binaries):
     return Sandbox(tmp_path / "gen", *binaries)
+
+
+def water_K2(tk, freq):
+    """|K|^2 of liquid water (Liebe et al. 1991, complex refractive index)."""
+    theta = 1 - 300.0 / tk
+    ez = 77.66 - 103.3 * theta
+    einf = 0.066 * ez
+    eps = einf + (ez - einf) / (1.0 - 1j * freq / ((20.27 + 146.5 * theta + 314.0 * theta ** 2) * 1e9))
+    return abs((eps - 1) / (eps + 2)) ** 2
+
+
+def band_K2(lam_mm):
+    sys.path.insert(0, str(REPO))
+    from operadar.radar.dielectric_factor import conventional_K2
+    return conventional_K2(lam_mm)
 
 
 def tmat_rows(sandbox, **param):
@@ -392,14 +409,17 @@ class TestTmat:
         assert "WARNING" not in sandbox.last_stderr
 
     def test_rayleigh_sphere_reflectivity_is_d6(self, sandbox, report):
-        """For a small water sphere, Z = D^6 at every band. This checks the radar constant uses |K|^2
-        (the old code used Re(K^2): +0.4 dB at W band)."""
+        """For a small water sphere, Z = |K_w|^2 / K2 D^6 at every band: |K_w|^2 of water at the temperature
+        (complex refractive index, Liebe et al. 1991) in the cross section, K2 = conventional |K|^2 of the band
+        in the radar constant (0.93 L/S/C/X ... 0.75 W, operadar/radar/dielectric_factor.py)."""
         res = {}
         for band in ("S", "C", "X", "Ka", "W"):
             rows = tmat_rows(sandbox, band=band, Tcmin=0.0, Tcmax=0.0, ARfunc="CNST", ARcnst=1.0,
                              expDmin=-2.0, expDmax=-1.5, expDstep=0.1)
-            res[band] = [r["zhhR"] - 60 * math.log10(r["D"]) for r in rows]
-        with report.figure("Water sphere D = 0.01 mm at 0 C: Zh - 10 log10(D^6) per band (should be 0)") as ax:
+            lam = LAM_MM[band]
+            expected = 10 * math.log10(water_K2(273.15, 299792458.0 / (lam * 1e-3)) / band_K2(lam))
+            res[band] = [r["zhhR"] - 60 * math.log10(r["D"]) - expected for r in rows]
+        with report.figure("Water sphere D = 0.01 mm at 0 C: Zh - 10 log10(|Kw|^2/K2 D^6) per band (should be 0)") as ax:
             ax.bar(list(res), [v[0] for v in res.values()])
             ax.axhline(0, color="k", lw=0.8)
             ax.set(ylabel="error (dB)", ylim=(-0.5, 0.5))
@@ -984,6 +1004,7 @@ class TestGenerateTablesEndToEnd:
         shutil.copy(REPO / "generate_tables.sh", root)
         shutil.copy(binaries[0], gen / "src" / "Tmat")
         shutil.copy(binaries[1], gen / "src" / "TmatInt")
+        shutil.copy(SRC / "tmat_integration.py", gen / "src")
         return root
 
     def test_parallel_run_gives_identical_tables(self, small_repo, report):
@@ -1006,10 +1027,10 @@ class TestGenerateTablesEndToEnd:
         assert results["1"] == results["3"]
 
     def test_netcdf_tables(self, small_repo, report):
-        """Without --text, each table is converted to <table>.nc and the text file is deleted. The NetCDF tables
-        hold the same values (float32), on the grid (Tc, ELEV, Fw or N, M / D) with the header parameters as
-        attributes. If a TmatCoefInt table is missing, the TmatCoefDiff text file is written back from the
-        NetCDF file for TmatInt, which gives the same integrated table as the original text file."""
+        """Without --text (and with --fortran-int), each table is converted to <table>.nc and the text file is
+        deleted. The NetCDF tables hold the same values (float32), on the grid (Tc, ELEV, Fw or N, M / D) with the
+        header parameters as attributes. If a TmatCoefInt table is missing, the TmatCoefDiff text file is written
+        back from the NetCDF file for TmatInt, which gives the same integrated table as the original text file."""
         import xarray as xr
         sys.path.insert(0, str(REPO / "operadar" / "read"))
         import table_io
@@ -1020,7 +1041,7 @@ class TestGenerateTablesEndToEnd:
         run_script(small_repo, "--David2025AMT", "--band", "C", "-j", "2")           # text reference
         text = {f.name: table_io.read_table_columns(str(f), inf_to_nan=False) for f in tables.glob("TmatCoef*")}
         shutil.rmtree(tables)
-        r = run_script(small_repo, "--David2025AMT", "--band", "C", "-j", "2", text=False, env=env)
+        r = run_script(small_repo, "--David2025AMT", "--band", "C", "-j", "2", "--fortran-int", text=False, env=env)
         assert "6 step(s) failed" in r.stdout, r.stdout + r.stderr
         files = sorted(f.name for f in tables.glob("TmatCoef*"))
         assert files == sorted(n + ".nc" for n in text), files  # only NetCDF files are left
@@ -1038,9 +1059,38 @@ class TestGenerateTablesEndToEnd:
             assert list(ds.sighh.dims) == ["Tc", "ELEV", "Fw", "D"]
         # integrated table missing: TmatCoefDiff written back to text for TmatInt, same result
         (tables / "TmatCoefInt_ICE3_1M_Crr.nc").unlink()
-        r = run_script(small_repo, "--David2025AMT", "--band", "C", text=False, env=env)
+        r = run_script(small_repo, "--David2025AMT", "--band", "C", "--fortran-int", text=False, env=env)
         assert "Writing" in r.stdout and not (tables / "TmatCoefDiff_Crr").exists()
         again = table_io.read_table_columns(str(tables / "TmatCoefInt_ICE3_1M_Crr.nc"), inf_to_nan=False)
         ref = text["TmatCoefInt_ICE3_1M_Crr"]
         assert all(np.allclose(again[c], ref[c], rtol=1e-6, equal_nan=True) for c in ref)
+
+    def test_python_integration_and_snow_psd_option(self, small_repo, report):
+        """By default the integration over the PSD is done by tmat_integration.py (NetCDF written directly), which
+        gives the TmatInt tables within the 4 significant digits of its text output (0.01 dB on Zh); --snow-psd
+        adds the snow tables of the snow PSD options (none here: no snow in this small copy, so nothing more)."""
+        pytest.importorskip("scipy")
+        import xarray as xr
+        (small_repo / "operadar" / "read").mkdir(parents=True)
+        shutil.copy(REPO / "operadar" / "read" / "table_io.py", small_repo / "operadar" / "read")
+        env = dict(os.environ, PYTHON=sys.executable)
+        tables = small_repo / "tables_generator" / "tables" / "David2025AMT"
+        run_script(small_repo, "--David2025AMT", "--band", "C", "-j", "2", "--fortran-int", text=False, env=env)
+        ref = {f.name: xr.load_dataset(f) for f in tables.glob("TmatCoefInt_*.nc")}
+        for f in tables.glob("TmatCoefInt_*.nc"):
+            f.unlink()
+        r = run_script(small_repo, "--David2025AMT", "--band", "C", "-j", "2", "--snow-psd", "F07ML", text=False,
+                       env=env)
+        assert "6 step(s) failed" in r.stdout, r.stdout + r.stderr
+        assert sorted(f.name for f in tables.glob("TmatCoefInt_*.nc")) == sorted(ref)
+        rows = []
+        for name, ft in ref.items():
+            with xr.open_dataset(tables / name) as py:
+                ok = (ft.zhh.values > -60) & (py.zhh.values > -60)
+                dz = float(np.max(np.abs(py.zhh.values - ft.zhh.values)[ok]))
+                rows.append([name, "%.4f" % dz])
+                assert dz <= 0.0102 and py.attrs["integration"].startswith("tmat_integration.py"), name
+        report.table("Python vs Fortran integration (generate_tables.sh)", ["table", "max |Zh difference| (dB)"], rows)
+        r = run_script(small_repo, "--David2025AMT", "--band", "C", "--snow-psd", "F07", text=False, env=env)
+        assert r.returncode == 1 and "--snow-psd expects" in r.stdout
 

@@ -1,0 +1,59 @@
+\section{Installation and execution}
+
+\subsection{Installation}
+operadar needs Python 3.12 or 3.13 in its own virtual environment (the library that reads the AROME \code{.fa}
+files has no package for Python 3.14 yet). From a clone of the repository:
+\begin{lstlisting}
+python3 -m venv $HOME/virtual_envs/operadar_env
+source $HOME/virtual_envs/operadar_env/bin/activate
+pip install -U pip setuptools wheel
+git clone https://github.com/UMR-CNRM/operadar.git && cd operadar
+pip install --prefer-binary -e .          # editable mode is required (configFiles/ of the clone)
+\end{lstlisting}
+Details, HPC (belenos) notes and other ways to get Python 3.12: \wiki{Installation-tutorial}. A Fortran compiler
+and LAPACK are only needed to generate the lookup tables (section~\ref{sec:tables}).
+
+\subsection{Running operadar}
+Run operadar from the root of the repository (the paths of the configuration files are relative to it), with
+the name of the model file (its folder is \code{input_filePath}) and of the configuration file of
+\code{configFiles/}:
+\begin{lstlisting}
+python -m operadar "historic.arome.franmg-01km30+0018:00.fa" test_AROME_Cband
+\end{lstlisting}
+Options: \code{--verbose} (more details), \code{--append} (write the fields into the AROME \code{.fa} file instead
+of a NetCDF file). The script \code{exec_operadar.sh} does the same. To process several files, call
+\code{operadar()} from Python and pass the tables from one call to the next (they are read once per band):
+\begin{lstlisting}[language=Python]
+from operadar.forward_operator import operadar
+from operadar.load_config_file import load_configuration_file
+config = load_configuration_file('test_AROME_Cband')
+read_tables, tables = True, {}
+for fname in file_names:
+    read_tables, tables = operadar(filename=fname, configuration=config,
+                                   read_tables=read_tables, tables_content=tables)
+\end{lstlisting}
+Every option of the configuration file can be overridden by the argument of the same name of \code{operadar()}
+(e.g.\ \code{radar_band='X'}); the list of the arguments is on the \wiki{Execution-of-operadar}, with a complete
+example in \code{operadar_multi.py}.
+
+\subsection{Example configurations}
+\begin{center}
+\begin{tabularx}{\textwidth}{L{6.3cm}Y}
+\toprule
+\tablehead
+File (\code{configFiles/}) & Case \\
+\midrule
+\code{test_AROME_Cband.py} & AROME, C band, horizontal beam at each grid point \\
+\code{test_AROME_Wband_BASTA.py} & AROME, W band ground-based cloud radar looking up, attenuation \\
+\code{test_AROME_Wband_RASTA.py} & AROME, W band airborne radar at 7 km looking down and up, attenuation \\
+\code{test_AROME_Wband_EarthCARE.py} & AROME, W band spaceborne radar at 393 km, attenuation from the model top \\
+\code{test_MesoNH_Cband.py} & Meso-NH, C band, cyclone near La Réunion \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Memory and disk space}
+operadar keeps the 3D fields of the (sub)domain in memory: about 1.6\,GB + 56\,kB per column of 90 levels
+(AROME, ICE3). It checks the available memory before reading the fields and stops with the size of a subdomain
+that fits; use \code{subDomain} for large domains. An output file takes about 8 bytes per grid point with the
+default rounding. An output file that already exists is not computed again.

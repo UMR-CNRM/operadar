@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 # Generation of all the tables David2026PhD all bands
 # Existing tables are kept (generate_tables.sh skips them).
 #cd "$(dirname "$0")/../.."

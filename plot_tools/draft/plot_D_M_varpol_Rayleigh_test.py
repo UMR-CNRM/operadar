@@ -1,4 +1,6 @@
 # -- coding: utf-8 --
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 """
 Created on Tue Dec 1 09:23:04 2020
 @author: borderiesm and augrosc

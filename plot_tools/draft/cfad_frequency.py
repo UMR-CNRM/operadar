@@ -1,3 +1,5 @@
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 import sys
 sys.path.append('/home/davidcl/Programmation/utilPythonFunc/')
 from get_data_paths import final_data, out_repo_path, data_repo_path

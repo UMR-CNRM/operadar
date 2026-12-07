@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 # Overnight run: Fw (0.02/0.05 vs 0.01), Tc steps, coverage, then LIMA content/concentration steps and coverage.
 # Each step is skipped if its result file is already complete (marker .done), so the script can be restarted.
 cd "$(dirname "$0")"

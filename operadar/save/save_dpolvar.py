@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 
 import sys
 import numpy as np
@@ -8,6 +10,7 @@ import pandas as pd
 from pathlib import Path
 
 from operadar.utils.resources import check_disk_space, disk_full_message
+from operadar.radar.dielectric_factor import K2_OF_BAND
 
 
 
@@ -38,6 +41,15 @@ def output_encoding(ds:xr.Dataset, full_precision:bool=False) -> dict:
                 enc.update(least_significant_digit=n)
         encoding[var] = enc
     return encoding
+
+
+def used_K2(config):
+    """|K|^2 of the radar constant used for Zh (the radar_K2 option, or the conventional value of the band)."""
+    K2 = getattr(config, 'radar_K2', None)
+    if K2 is not None:
+        return float(K2)
+    return K2_OF_BAND.get(str(config.radar_band), 'conventional value of the band')
+
 
 
 def save_netcdf(X:np.ndarray,
@@ -103,6 +115,8 @@ def save_netcdf(X:np.ndarray,
                               model = config.model,
                               microphysics = config.microphysics_scheme,
                               radar_band = config.radar_band,
+                              # |K|^2 of the radar constant (radar_K2 = None: conventional value of the band)
+                              radar_K2 = used_K2(config),
                               mixed_phase_type = config.mixed_phase_parametrization,
                               radar_location = str(config.radarloc),
                               scattering_method = config.scattering_method,

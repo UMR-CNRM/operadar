@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 # Figures of the AROME case recomputed with the current operadar code (David2026PhD tables, sensitivity threshold,
 # no false echoes at 0 dBZ), from the model fields stored in the output of 20 Nov. (the .fa file needs epygram
 # with the FA library). Run from the repository root:

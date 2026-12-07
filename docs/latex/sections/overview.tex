@@ -1,0 +1,119 @@
+\section{Overview}
+
+\begin{keypoints}
+\begin{itemize}[leftmargin=*]
+\item operadar turns the 3D fields of AROME or Meso-NH into the polarimetric variables a radar would measure
+      (\Zh, \Zdr, \Kdp, \rhohv, $A_H$, $A_V$), at any band from L to W.
+\item It needs a model file, a configuration file (a copy of \code{configFiles/template.py}) and the lookup
+      tables of the band.
+\item Not sure which options to choose? Go to the recommended options by use case (section~\ref{sec:recommendations}).
+\end{itemize}
+\end{keypoints}
+
+\subsection{What operadar does}
+
+OPERADAR (Observation oPErator for polarimetric RADAR) is developed at CNRM to compute synthetic dual-polarization
+radar variables from the 3D fields of the AROME and Meso-NH models. It is used for research, mainly to evaluate
+the AROME and Meso-NH microphysics schemes (ICE3, LIMA) in the polarimetric radar space, at all the radar bands
+from L to W: ground-based weather radars, cloud radars, airborne and spaceborne radars.
+
+\begin{itemize}
+\item \textbf{Inputs}: a model file (\code{.fa} for AROME, \code{.nc} for Meso-NH), a configuration file
+      (section~\ref{sec:configuration}) and the lookup tables of the radar band (section~\ref{sec:tables}).
+\item \textbf{Outputs}: a NetCDF file with \Zh{} (dBZ), \Zdr{} (dB), \Kdp{} ($^\circ$\,km$^{-1}$), \rhohv,
+      $A_H$, $A_V$ (dB\,km$^{-1}$), the attenuated reflectivity \code{Zh_att} of a vertically pointing radar, the
+      temperature, altitude, hydrometeor contents and concentrations, and the options used as global attributes
+      (section~\ref{sec:outputs}). With \code{--append}, the fields are written into the AROME \code{.fa} file.
+\end{itemize}
+
+\subsection{How the variables are computed}\label{sec:computed}
+
+\begin{center}
+\begin{tikzpicture}[node distance=5mm and 6mm, box/.style={rounded corners=3pt,align=center,
+    font=\small\sffamily,minimum height=12mm,text width=27mm,draw=#1,fill=#1!10,line width=0.8pt},
+    box/.default=opblue, >={Stealth[length=2.5mm]}, every edge/.style={draw,opgrey,line width=0.9pt}]
+\node[box=opblue] (read) {Model file:\\ $T$, $p$, $q_v$, contents $M$, concentrations $N$};
+\node[box=oporange,right=of read] (mix) {Mixed phase:\\ liquid fraction $F_w$, wet graupel / hail};
+\node[box=oporange,right=of mix] (interp) {Lookup tables:\\ 4D interpolation per hydrometeor};
+\node[box=oporange,right=of interp] (sum) {Sum over the hydrometeors: \Zh, \Zdr, \Kdp, \rhohv, $A_H$, $A_V$};
+\node[box=opgreen,below=of sum] (att) {Attenuation along the vertical (\code{Zh_att})};
+\node[box=opgreen,left=of att] (sens) {Radar sensitivity threshold};
+\node[box=opblue,left=of sens] (out) {NetCDF output (or \code{.fa})};
+\path[->] (read) edge (mix) (mix) edge (interp) (interp) edge (sum) (sum) edge (att) (att) edge (sens)
+  (sens) edge (out);
+\end{tikzpicture}
+\end{center}
+
+\paragraph{Lookup tables.} For each hydrometeor type and radar band, the table generator
+(section~\ref{sec:tables}) computes the scattering of single particles (T-matrix and Rayleigh) on a grid of
+temperatures $T_c$, elevations, liquid water fractions $F_w$ and diameters, then integrates it over the particle
+size distribution (PSD) $N(D)$ of the microphysics scheme. The integrated tables give, as a function of
+$(T_c, \text{elevation}, F_w \text{ or } N, M)$, the radar cross sections $\sigma_{hh}$, $\sigma_{vv}$ (summed over
+the particles of a unit volume), the backscatter covariance $\delta_{co}$, \Kdp{} and the attenuations.
+
+\paragraph{Interpolation.} operadar interpolates the tables at each grid point (linear interpolation on the
+hypercube of the 16 surrounding nodes, in $T_c$, elevation, $F_w$ or $\log_{10} N$, and $\log_{10} M$). Outside
+the table ranges the values of the closest bound are used. Grid points where the content of a hydrometeor is
+below the smallest content of the tables ($10^{-7}$\,kg\,m$^{-3}$) do not contribute.
+
+\paragraph{Radar variables.} With the contributions of all hydrometeors summed,
+\begin{align}
+Z_{hh} &= \frac{\lambda^4}{\pi^5 |K|^2}\,\sigma_{hh}, \quad Z_{vv} = \frac{\lambda^4}{\pi^5 |K|^2}\,\sigma_{vv},
+\qquad Z_H = 10\log_{10} Z_{hh}, \qquad Z_{DR} = 10 \log_{10} \frac{Z_{hh}}{Z_{vv}},\\
+\rho_{HV} &= \frac{4\pi\,|\delta_{co}|}{\sqrt{\sigma_{hh}\,\sigma_{vv}}}, \qquad K_{DP} = \sum K_{DP,i},
+\qquad A_H = \sum A_{H,i},
+\end{align}
+with $\lambda$ the wavelength and $|K|^2$ the dielectric factor of the radar constant, the conventional value of
+the radar band (section~\ref{sec:radarconstant}).
+
+\paragraph{Mixed phase.} In operadar the melting phase is where rain coexists with graupel (or hail), whatever
+the temperature: the liquid water fraction is $F_w = M_{rr}/(M_{rr} + M_{gg} + M_{hh})$ where the rain and the
+graupel (or hail) contents are above the smallest content of the tables. The option
+\code{mixed_phase_parametrization} (section~\ref{sec:configuration}) says how the contents are moved to the wet
+species, whose tables depend on $F_w$:
+\begin{itemize}
+\item \code{'Fw_posg'} (default of the template): the graupel (and hail) of the mixed phase become wet graupel
+      (and wet hail) with the liquid fraction $F_w$; the rain stays rain;
+\item \code{'Fw_pos'}: the rain and the graupel (and hail) of the mixed phase become wet graupel (and wet hail):
+      the rain is shared between wet graupel and wet hail in proportion to their contents, the total content is
+      conserved;
+\end{itemize}
+\begin{warnbox}[Do not use \texttt{T\_pos}]
+\code{'T_pos'} is \textbf{not available}: its specific part is not implemented (commented out in
+\code{operadar/microphysics/mixed_phase.py}), so the graupel of the model is counted twice (as dry and as wet
+graupel). Use \code{'Fw_posg'} (recommended) or \code{'Fw_pos'}.
+\end{warnbox}
+Wet hail needs \code{'hh':1,'wh':1} in \code{hydrometeors_moments} (L, S, C, X bands). Without wet hail, hail stays
+dry in the mixed phase.
+
+\paragraph{Number concentrations.} For the 2-moment species of LIMA (rain, cloud water, pristine ice), the
+concentration of the model is used (dimension $N$ of the tables). For the 1-moment species the PSD of the tables
+only depends on the content (and on the temperature for some snow PSDs, section~\ref{sec:snow}).
+
+\paragraph{Attenuation.} With \code{compute_attenuation = True}, the gas attenuation (millimeter-wave propagation
+model MPM) and the hydrometeor attenuation $A_H$ are integrated along the vertical from \code{radar_altitude}
+(two-way path), to give the attenuated reflectivity \code{Zh_att} of a vertically pointing radar at the ground,
+on an aircraft, or in space (section~\ref{sec:outputs}).
+
+\subsection{Radar bands and hydrometeors}
+
+\begin{center}
+\begin{tabular}{lcccccccc}
+\toprule
+\tablehead
+Band & L & S & C & X & Ku & K & Ka & W \\
+\midrule
+Wavelength (mm) & 190.4 & 106.2 & 53.2 & 31.9 & 20.0 & 15.0 & 8.4 & 3.15 \\
+Frequency (GHz) & 1.57 & 2.82 & 5.64 & 9.40 & 15.0 & 20.0 & 35.7 & 95.2 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Hydrometeor types of the tables: \code{rr} rain, \code{cl} / \code{cs} cloud water over land / sea, \code{ii}
+pristine ice, \code{ss} snow, \code{gg} graupel, \code{hh} hail, \code{wg} wet graupel, \code{wh} wet hail
+(hail and wet hail at L, S, C and X bands only). In the configuration file, cloud water is \code{cc} and
+\code{cloud_water_over} chooses the \code{cl} or \code{cs} tables.
+
+\subsection{How to cite}
+If you use operadar in a published work, please cite Augros et al. (2016) and David et al. (2025), and the
+T-matrix code of Mishchenko and Travis (1994) used to compute the tables (section~\ref{sec:references}).

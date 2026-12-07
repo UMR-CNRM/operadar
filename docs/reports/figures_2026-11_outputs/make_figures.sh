@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 # Figures of the report 2026-11_operadar_output_analysis.md, made with the plot tools of plot_tools/.
 # Run from the repository root, in the operadar Python environment:
 #     bash docs/reports/figures_2026-11_outputs/make_figures.sh [PYTHON]

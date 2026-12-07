@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 #====================================================================
 #  Tmatrix tables generator 
 # @authors: Cloé David and Clotilde Augros
@@ -10,6 +12,8 @@ NEW_CONF=""
 BAND=""
 JOBS=1   # number of Tmat processes run in parallel (option -j)
 KEEP_TEXT=false  # option --text: keep the text tables, no NetCDF conversion
+INTEGRATION="python"  # integration over the PSD: tables_generator/src/tmat_integration.py (or "fortran": TmatInt)
+SNOW_PSD_LIST=()  # option --snow-psd: snow PSD options (W23, F07ML, F07TR) integrated in addition to the default PSD
 PYTHON="${PYTHON:-python3}"  # Python with xarray and netCDF4, used to convert the tables to NetCDF
 
 # Parameters list
@@ -29,6 +33,7 @@ PARAM_FOLDER="${SCRIPT_DIR}/tables_generator/param"
 TABLE_FOLDER="${SCRIPT_DIR}/tables_generator/tables"
 SRC_DIR="${SCRIPT_DIR}/tables_generator/src"
 TABLE_IO="${SCRIPT_DIR}/operadar/read/table_io.py"
+TMAT_INTEGRATION="${SRC_DIR}/tmat_integration.py"
 
 # Validation functions
 validate_value() {
@@ -48,12 +53,18 @@ Usage:
   NEWCONF MODE:     $0 --newConf <folder_name> --band <value>
 
 Options:
-  -j, --jobs <N>    run N Tmat and TmatInt processes in parallel (each computes a
+  -j, --jobs <N>    run N Tmat and integration processes in parallel (each computes a
                     block of temperatures), e.g. -j \$(nproc). Default: 1.
-  --text            keep the tables as text files (no conversion to NetCDF).
-                    By default each table is converted to <table>.nc (about 10 times
-                    smaller) and the text file is deleted; this needs a Python with
-                    xarray and netCDF4 (set PYTHON=/path/to/python if not python3).
+  --snow-psd <list> also integrate the snow tables (ss, ws) over these snow PSD options of
+                    the schemes, comma-separated: W23 (Wurtz et al. 2023), F07ML, F07TR
+                    (Field et al. 2007 mid-latitude, tropical). Tables
+                    TmatCoefInt_<scheme>-<option>_<n>M_<band>ss.nc (config option snow_psd).
+  --fortran-int     integrate over the PSD with the Fortran TmatInt instead of
+                    tables_generator/src/tmat_integration.py (same results; no --snow-psd).
+  --text            keep the tables as text files (no conversion to NetCDF; implies
+                    --fortran-int). By default each table is converted to <table>.nc (about 10
+                    times smaller) and the text file is deleted; this needs a Python with
+                    xarray, netCDF4 and scipy (set PYTHON=/path/to/python if not python3).
 
 Bands: ${BAND_LIST[@]}
 
@@ -90,6 +101,17 @@ while [[ $# -gt 0 ]]; do
             ;;
         --text)
             KEEP_TEXT=true
+            INTEGRATION="fortran"
+            ;;
+        --fortran-int)
+            INTEGRATION="fortran"
+            ;;
+        --snow-psd)
+            shift
+            IFS=, read -r -a SNOW_PSD_LIST <<< "$1"
+            for psd in "${SNOW_PSD_LIST[@]}"; do
+                [[ " W23 F07ML F07TR " == *" $psd "* ]] || { echo "/!\ Error: --snow-psd expects W23, F07ML and/or F07TR, got '$psd'."; exit 1; }
+            done
             ;;
         --band)
             shift
@@ -182,6 +204,28 @@ run_tmatint() {
     return $status
 }
 
+# Integration over the PSD with tables_generator/src/tmat_integration.py (reads TmatCoefDiff_<band><type>.nc)
+# Usage: run_python_int <output subfolder> <type> <micro> <moment> <snow PSD or ""> <output TmatCoefInt .nc> <log>
+run_python_int() {
+    local repo="$1" h="$2" micro="$3" moment="$4" psd="$5" out="$6" log="$7"
+    local opt=()
+    [[ -n "$psd" ]] && opt=(--snow-psd "$psd")
+    "$PYTHON" "$TMAT_INTEGRATION" "${TABLE_FOLDER}/${repo}" "$h" "$BAND" "$micro" "$moment" "${opt[@]}" \
+        --jobs "$JOBS" --out "$out" > "$log" 2>&1 || { tail -5 "$log"; return 1; }
+}
+
+# Integrated tables of one type: "<table name>:<scheme>:<snow PSD>" (snow PSD options for ss and ws only)
+# Usage: int_targets <type>
+int_targets() {
+    local h="$1" micro psd
+    for micro in "${MICRO_LIST[@]}"; do
+        echo "${micro}:${micro}:"
+        if [[ "$h" == "ss" || "$h" == "ws" ]]; then
+            for psd in "${SNOW_PSD_LIST[@]}"; do echo "${micro}-${psd}:${micro}:${psd}"; done
+        fi
+    done
+}
+
 # Convert a text table to NetCDF (<table>.nc) and delete the text file, unless --text
 to_netcdf() {
     [[ $KEEP_TEXT == true ]] && return 0
@@ -253,13 +297,14 @@ generate_tables() {
 
         # Scattering coefficients as a function of the diameter (Tmat), if not already there
         local coefdiff="${TABLE_FOLDER}/${output_subfolder}/TmatCoefDiff_${BAND}${H}"
-        local missing_int=false
-        for MICRO in "${MICRO_LIST[@]}"; do
+        local missing_int=false target NAME PSD
+        for target in $(int_targets "$H"); do
+            IFS=: read -r NAME MICRO PSD <<< "$target"
             MOMENT=$(grep "^${MICRO}" "$PARAM_FILE" | cut -d: -f2)
-            OUT_FILE="${TABLE_FOLDER}/${output_subfolder}/TmatCoefInt_${MICRO}_${MOMENT}_${BAND}${H}"
+            OUT_FILE="${TABLE_FOLDER}/${output_subfolder}/TmatCoefInt_${NAME}_${MOMENT}_${BAND}${H}"
             [[ -f "$OUT_FILE" || -f "$OUT_FILE.nc" ]] || missing_int=true
         done
-        if [[ ! -f "$coefdiff" && -f "$coefdiff.nc" && $missing_int == true ]]; then
+        if [[ $INTEGRATION == fortran && ! -f "$coefdiff" && -f "$coefdiff.nc" && $missing_int == true ]]; then
             # TmatInt reads the text file: write it back from the NetCDF file
             echo "Writing $coefdiff from $coefdiff.nc for TmatInt"
             "$PYTHON" "$TABLE_IO" to-text "$coefdiff.nc" "$coefdiff" > /dev/null || {
@@ -280,13 +325,30 @@ generate_tables() {
             echo "Using existing table: $coefdiff"
         fi
 
-        # Integration over the PSD for each microphysics scheme (TmatInt)
-        for MICRO in "${MICRO_LIST[@]}"; do
+        # The Python integration reads the NetCDF TmatCoefDiff table
+        if [[ $INTEGRATION == python && -f "$coefdiff" && ! -f "$coefdiff.nc" && $missing_int == true ]]; then
+            "$PYTHON" "$TABLE_IO" to-netcdf "$coefdiff" --keep-text > /dev/null || {
+                echo "Failed to write $coefdiff.nc"; FAILURES=$((FAILURES+1)); continue; }
+        fi
+
+        # Integration over the PSD for each microphysics scheme (and snow PSD option)
+        for target in $(int_targets "$H"); do
+            IFS=: read -r NAME MICRO PSD <<< "$target"
             MOMENT=$(grep "^${MICRO}" "$PARAM_FILE" | cut -d: -f2)
-            OUT_FILE="${TABLE_FOLDER}/${output_subfolder}/TmatCoefInt_${MICRO}_${MOMENT}_${BAND}${H}"
+            OUT_FILE="${TABLE_FOLDER}/${output_subfolder}/TmatCoefInt_${NAME}_${MOMENT}_${BAND}${H}"
 
             if [[ -f "$OUT_FILE" && ! -f "$OUT_FILE.nc" && $KEEP_TEXT == false ]]; then
                 to_netcdf "$OUT_FILE" || FAILURES=$((FAILURES+1))  # text table left by an earlier run
+            elif [[ ! -f "$OUT_FILE" && ! -f "$OUT_FILE.nc" && $INTEGRATION == python ]]; then
+                if run_python_int "$output_subfolder" "$H" "$MICRO" "$MOMENT" "$PSD" "$OUT_FILE.nc" \
+                                  "${TABLE_FOLDER}/${output_subfolder}/TmatInt_${NAME}_${BAND}${H}.log"; then
+                    echo "Successfully generated tables for ${H} with ${NAME} microphysics"
+                else
+                    echo "Failed to generate tables for ${H} with ${NAME}"
+                    FAILURES=$((FAILURES+1))
+                fi
+            elif [[ ! -f "$OUT_FILE" && ! -f "$OUT_FILE.nc" && -n "$PSD" ]]; then
+                echo "Skipping ${NAME} for ${H}: snow PSD options need the Python integration (no --fortran-int/--text)"
             elif [[ ! -f "$OUT_FILE" && ! -f "$OUT_FILE.nc" ]]; then
                 if run_tmatint "$output_subfolder" "$H" "$MICRO" "$MOMENT" "$OUT_FILE" && to_netcdf "$OUT_FILE"; then
                     echo "Successfully generated tables for ${H} with ${MICRO} microphysics"
@@ -301,9 +363,11 @@ generate_tables() {
 
         # The text TmatCoefDiff file is no longer needed once all the TmatCoefInt tables exist
         missing_int=false
-        for MICRO in "${MICRO_LIST[@]}"; do
+        for target in $(int_targets "$H"); do
+            IFS=: read -r NAME MICRO PSD <<< "$target"
+            [[ -n "$PSD" && $INTEGRATION == fortran ]] && continue
             MOMENT=$(grep "^${MICRO}" "$PARAM_FILE" | cut -d: -f2)
-            OUT_FILE="${TABLE_FOLDER}/${output_subfolder}/TmatCoefInt_${MICRO}_${MOMENT}_${BAND}${H}"
+            OUT_FILE="${TABLE_FOLDER}/${output_subfolder}/TmatCoefInt_${NAME}_${MOMENT}_${BAND}${H}"
             [[ -f "$OUT_FILE.nc" ]] || missing_int=true
         done
         if [[ -f "$coefdiff" && $KEEP_TEXT == false && $missing_int == false ]]; then
@@ -324,7 +388,9 @@ generate_tables() {
 }
 
 # The Fortran programs are not in git: they must be compiled once (and again after a change of the sources)
-for prog in Tmat TmatInt; do
+PROGS=(Tmat)
+[[ $INTEGRATION == fortran ]] && PROGS+=(TmatInt)
+for prog in "${PROGS[@]}"; do
     if [[ ! -x "${SRC_DIR}/${prog}" ]]; then
         echo "/!\ Error: ${SRC_DIR}/${prog} not found. Compile the programs first:"
         echo "    cd ${SRC_DIR} && make -f makefile_createTable && make -f makefile_integrationOverPsd"
@@ -333,8 +399,8 @@ for prog in Tmat TmatInt; do
 done
 
 # The conversion to NetCDF needs xarray and netCDF4
-if [[ $KEEP_TEXT == false ]] && ! "$PYTHON" -c "import xarray, netCDF4" 2>/dev/null; then
-    echo "/!\ Error: '$PYTHON' cannot import xarray and netCDF4, needed to write the tables in NetCDF."
+if [[ $KEEP_TEXT == false ]] && ! "$PYTHON" -c "import xarray, netCDF4, scipy" 2>/dev/null; then
+    echo "/!\ Error: '$PYTHON' cannot import xarray, netCDF4 and scipy, needed to integrate and write the tables in NetCDF."
     echo "    Activate the operadar environment, set PYTHON=/path/to/python, or use --text to keep text tables."
     exit 1
 fi

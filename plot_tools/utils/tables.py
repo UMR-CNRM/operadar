@@ -1,3 +1,5 @@
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 """Access to the lookup tables for the plot tools (NetCDF <table>.nc, or text tables not converted).
 
 Uses operadar/read/table_io.py, imported from the installed operadar package or from this repository."""

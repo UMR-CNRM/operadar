@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 """Size of the output files (operadar/save/save_dpolvar.py): rounding to OUTPUT_PRECISION by default
 (full_precision_output = False), full float32 values on request, and the save_contents option."""
 from types import SimpleNamespace

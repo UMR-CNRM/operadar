@@ -17,8 +17,13 @@ requires-python = ">=3.12,<3.14"   # epygram FA library (falfilfa4py): no wheel 
 
 # Authors – you can list multiple authors if needed
 authors = [
-    {name = "C. Augros"},
-    {name = "C. David"},
+    {name = "Clotilde Augros"},
+    {name = "Cloé David"},
+]
+license = {file = "LICENCE.txt"}
+classifiers = [
+    "License :: CeCILL-C Free Software License Agreement (CECILL-C)",
+    "Programming Language :: Python :: 3",
 ]
 
 # Runtime dependencies

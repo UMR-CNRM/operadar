@@ -1,3 +1,5 @@
+! Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+! OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 !2012/12 C. Augros, Version V0
 !Creation d'une table avec les S11, S22 integres sur l'ensemble des diametres,
 !(à partir de la table issue de ampld.ClotildeV3.lp.f),
@@ -156,7 +158,7 @@ REAL :: K2 !dielectric factor
 ! Variables for input and output files names
 CHARACTER*2 :: typeh
 CHARACTER*2 :: band
-CHARACTER*4  :: CCLOUD ! LIMA ICE3 LIMC ICJW
+CHARACTER*4  :: CCLOUD ! LIMA ICE3 LIMC ICJW F7ML F7TR (ICE3 with the Field et al. 2007 snow PSD)
 CHARACTER*2 :: espece, MOMENT
 CHARACTER*2 :: espece_rr ! rain
 character(len=1024) :: nomfileCoef, nomfileCoef_rr, nomfileCoefInt, Hydromet_const_file
@@ -475,10 +477,19 @@ DO idTc=idTcFirst,idTcLast
   Tk=Tc+273.15 !T (°K) 
   
   !---------- Radar Constant     
-  FREQ=(LIGHTSPEED)/LAM
-  call QEPSW(Tk,FREQ,EPSW)
-  QMW=SQRT(EPSW)  
-  K2=ABS((QMW**2-1.)/(QMW**2+2.))**2 ! |K|^2 (not Re(K^2))
+  ! |K|^2 = conventional value of the radar band (as the radar processing and operadar,
+  ! operadar/radar/dielectric_factor.py), whatever the temperature (LAM in m)
+  IF (LAM*1E3 > 25.) THEN        ! L, S, C, X
+    K2=0.93
+  ELSE IF (LAM*1E3 > 17.5) THEN  ! Ku
+    K2=0.925
+  ELSE IF (LAM*1E3 > 10.) THEN   ! K
+    K2=0.92
+  ELSE IF (LAM*1E3 > 5.) THEN    ! Ka
+    K2=0.88
+  ELSE                           ! W
+    K2=0.75
+  END IF
   radar_cnst = (1E12*(LAM)**4)/(K2*(P**5D0)) !
 
 
@@ -1176,6 +1187,7 @@ CHARACTER*4,INTENT(in)  ::CCLOUD
 REAL*8,INTENT(out) :: lamb,N
 
 REAL*8 :: No,mucalc,mu,Dm,nu,lambMP
+REAL*8 :: TcF,An,Bn,Cn,M2,M3,xF,phiF ! Field et al. (2007) snow PSD
 
 ! LIMA is 2-moments for cloud droplets, rain drops and pristine ice crystals
 ! For these 3 species, the number concentration N is prognostic
@@ -1195,8 +1207,34 @@ REAL*8 :: No,mucalc,mu,Dm,nu,lambMP
 nu=nuconst
 !ENDIF
 
+! ---- Field et al. (2007) snow PSD (CCLOUD F7ML: mid-latitude, F7TR: tropical) -----
+! N(D) = M2^4/M3^3 phi23(D M2/M3) (Field et al. 2007, QJRMS 133, 1775-1784, eqs 9 and 13; same formulas
+! as psd_snow_F07 of ARTS), D = maximum dimension (m), SI units. The second and third moments come from the
+! snow content with the mass-size relation m = a D^b: M_b = M/a, M_n = A(n) exp(B(n) Tc) M2^C(n).
+! Tc is limited to [-60, 0] C (range of the data of Field et al.); other species: as ICE3.
+IF ((CCLOUD=='F7ML' .OR. CCLOUD=='F7TR') .AND. (typeh=='ss' .OR. typeh=='ws')) THEN
+  TcF = MIN(MAX(DBLE(Tk)-273.15D0,-60.D0),0.D0)
+  An = EXP(13.6D0-7.76D0*b+0.479D0*b**2)
+  Bn = -0.0361D0+0.0151D0*b+0.00149D0*b**2
+  Cn = 0.807D0+0.00581D0*b+0.0457D0*b**2
+  M2 = (DBLE(M)/a*EXP(-Bn*TcF)/An)**(1.D0/Cn)
+  An = EXP(13.6D0-7.76D0*3.D0+0.479D0*9.D0)
+  Bn = -0.0361D0+0.0151D0*3.D0+0.00149D0*9.D0
+  Cn = 0.807D0+0.00581D0*3.D0+0.0457D0*9.D0
+  M3 = An*EXP(Bn*TcF)*M2**Cn
+  xF = DBLE(D)*M2/M3
+  IF (CCLOUD=='F7ML') THEN
+    phiF = 141.D0*EXP(-16.8D0*xF)+102.D0*xF**2.07D0*EXP(-4.82D0*xF)
+  ELSE
+    phiF = 152.D0*EXP(-12.4D0*xF)+3.28D0*xF**(-0.78D0)*EXP(-1.94D0*xF)
+  ENDIF
+  N = phiF*M2**4/M3**3
+  lamb = M2/M3   ! inverse of the characteristic size (output only)
+  RETURN
+ENDIF
+
 ! ---- Compute No and lambda -----
-IF (CCLOUD=='ICE3') THEN  
+IF (CCLOUD=='ICE3' .OR. CCLOUD=='F7ML' .OR. CCLOUD=='F7TR') THEN  
   IF (typeh=='ii') THEN
     No = P3
     lamb= (a*No*GAMMA(nu+b/alpha)/(M*GAMMA(nu)))**(1./b) !PSD LIMA

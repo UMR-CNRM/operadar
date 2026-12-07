@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 """Memory and disk space checks (operadar/utils/resources.py): estimate against the measurements of
 1 December 2026, clear stop when the domain does not fit, warning close to the limit, disk messages."""
 from pathlib import Path

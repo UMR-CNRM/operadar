@@ -1,0 +1,64 @@
+\section{Lookup tables}\label{sec:tables}
+
+\subsection{Predefined configurations}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{L{2.8cm}L{3.2cm}Y}
+\toprule
+\tablehead
+Configuration & Bands & Options \\
+\midrule
+\code{David2026PhD} (default) & L, S, C, X, Ku, K, Ka, W & PhD of C.\ David (2026): canting of all ice and rain
+  particles ($10^\circ$ rain and pristine ice, $40^\circ$ snow and graupel), oblate pristine ice (axis ratio 0.2)
+  and snow (0.6). \\
+\code{David2025AMT} & C & David et al.\ (2025): no canting, spherical pristine ice (to reproduce the paper). \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Both cover elevations from $0^\circ$ to $90^\circ$ every $10^\circ$ (ground, vertically pointing and spaceborne
+radars). Hail and wet hail tables exist at L, S, C and X bands. All the options of the configurations (dielectric
+functions, axis ratios, densities, diameter and temperature ranges, grid steps chosen by a grid accuracy study so
+that the interpolation errors stay below 0.05\,dB on \Zh, 0.02\,dB on \Zdr{} and 1\,\% on \Kdp) are on the
+\wiki{Lookup-table-configurations}.
+
+Integrated tables: \code{TmatCoefInt_<scheme>_<moments>_<band><type>.nc}, e.g.\
+\code{TmatCoefInt_ICE3_1M_Crr.nc} (ICE3 PSD), \code{TmatCoefInt_LIMA_2M_Crr.nc} (LIMA 2 moments);
+single-particle tables: \code{TmatCoefDiff_<band><type>.nc}. Snow PSD options: section~\ref{sec:snow}.
+
+\subsection{Generating the tables}
+
+The tables are made in two steps by \code{generate_tables.sh}:
+\begin{enumerate}
+\item the Fortran program \code{Tmat} (T-matrix code of Mishchenko and Travis 1994) computes the scattering of
+      single particles on the grid (temperature, elevation, $F_w$, diameter) for each hydrometeor type;
+\item \code{tables_generator/src/tmat_integration.py} integrates it over the PSD of the scheme (ICE3 1 moment, LIMA
+      1 and 2 moments, and the snow PSD options) and writes the NetCDF integrated tables. It is the Python version
+      of the Fortran program \code{TmatInt}, with the same results (within the 4 significant digits of the
+      \code{TmatInt} output) and about 15 times faster; \code{--fortran-int} uses \code{TmatInt}.
+\end{enumerate}
+\begin{lstlisting}
+cd tables_generator/src && make -f makefile_createTable && cd ../..   # once (gfortran + LAPACK)
+./generate_tables.sh --default --band C -j 8                     # David2026PhD, C band
+./generate_tables.sh --default --band W -j 8 --snow-psd W23,F07ML  # + snow PSD options
+\end{lstlisting}
+With 8 processes, the C band set takes about 30\,minutes and 1\,GB. Existing tables are kept: delete them to
+recompute. A new configuration starts from the base parameter files with \code{--newConf <name>} (options of
+\code{tables_generator/param/TmatParam_<band><type>}). The snow tables of another PSD can be added to an existing
+folder without recomputing the single-particle tables:
+\begin{lstlisting}
+python tables_generator/src/tmat_integration.py David2026PhD ss C ICE3 1M --snow-psd F07ML --jobs 8
+\end{lstlisting}
+
+\subsection{Format}
+Each table is a NetCDF file: integrated tables on the grid $(T_c, \text{ELEV}, F_w, M)$ (1-moment species) or
+$(T_c, \text{ELEV}, N, M)$ (2-moment species and pristine ice), single-particle tables on
+$(T_c, \text{ELEV}, F_w, D)$. Variables: \code{sighh}, \code{sigvv}, \code{REdeltaco}, \code{IMdeltaco},
+\code{zhh}, \code{zdr}, \code{kdp}, \code{rhohv}, \code{Ah}, \code{Av} (T-matrix), the same with the suffix
+\code{R} (Rayleigh), \code{RR} (rain rate) and \code{Mfrac} (fraction of the content inside the diameter range of
+the table). The parameters of the table are global attributes, among them \code{K2} ($|K|^2$ of \code{zhh},
+section~\ref{sec:radarconstant}). The tables can be read with \code{xarray} and plotted with the scripts of
+\code{plot_tools/} (\code{plot_tables_2D.py}).
+
+Tables made before December 2026 have \code{zhh}, \code{zhhR} computed with the former $|K|^2$:
+\code{python tables_generator/tools/set_radar_constant.py <folder>} recomputes them from \code{sighh}.

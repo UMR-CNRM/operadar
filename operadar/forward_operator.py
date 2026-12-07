@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 """
 Created on Thu Apr 26 13:17:47 2018
 @author: augrosc & davidcl
@@ -56,6 +58,8 @@ class Config:
     Zmin_1km: Optional[float] = None
     full_precision_output: bool = False
     save_contents: bool = True
+    snow_psd: Optional[str] = None
+    radar_K2: Optional[float] = None
 
 
 
@@ -186,6 +190,7 @@ def operadar(filename: str,
                                                              hydrometeors=hydromet_list,
                                                              cloud_water_over=conf.cloud_water_over,
                                                              verbose=get_more_details,
+                                                             snow_psd=conf.snow_psd,
                                                             )
         # Read model variables
         [X, Y, Alt, lon, lat, M, Nc, Tc, p, qv] = read_model_file(filePath=input_file_path,

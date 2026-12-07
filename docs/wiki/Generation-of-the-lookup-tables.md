@@ -40,14 +40,26 @@ Now that a compiler is installed, in `tables_generator/src/`, compile the Fortra
 make -f makefile_createTable
 make -f makefile_integrationOverPsd
 ```
-Two executable named `Tmat` and `TmatInt` should have appeared. Once it's done, check that they are both executable. If not, use `chmod u+x Tmat` and `chmod u+x TmatInt`.  
+Two executable named `Tmat` and `TmatInt` should have appeared. Once it's done, check that they are both executable. If not, use `chmod u+x Tmat` and `chmod u+x TmatInt`. (`TmatInt` is only needed with the option `--fortran-int`: by default the integration over the PSD is done by `tables_generator/src/tmat_integration.py`.)  
 :warning: The executables are not stored in git: compile them once after cloning, and again after any change of the Fortran sources (e.g. after a `git pull`). If they are missing, `generate_tables.sh` stops at once and prints these two commands.  
 These executable are launched by the shell script `generate_tables.sh` located at the root of the project. Thus, tables can be generated for different frequency bands, either with the default configuration or your personal configuration. They are stored under the `tables_generator/tables/` directory.
 <!--- In `generate_tables.sh`, the creation of the tables is parallelized, and each output of the loop over the hydrometeor types is redirected to a `{band}_{hydrometeor}.log` file in the `./log/` directory. ---> 
 
 Tables are created in a two-step process.
 1) For a range of temperature, elevation, liquid water fraction (if applicable) and diameters, scattering coefficients of each hydrometeor class are computed and arranged in a first table by `Tmat`.
-2) This first table is red by `TmatInt` and an integration over a given particle size distribution (PSD) is performed, so new tables are created as a function of the hydrometeor content. Here, the PSD is inherited from one of the two French microphysics schemes : ICE3 (1-moment ; [Pinty and Jabouille, 1998](http://195.83.22.22/mesonh/dir_publication/pinty_jabouille_ams_ccp1998.pdf)) or LIMA (2-moments ; [Vié et al. (2016)](https://doi.org/10.5194/gmd-9-567-2016) and [Taufour et al. (2024)](https://doi.org/10.1002/qj.3283)). Currently, tables are generated twice (once with ICE3 PSD and once with LIMA PSD).
+2) This first table is read by `tables_generator/src/tmat_integration.py` and an integration over a given particle size distribution (PSD) is performed, so new tables are created as a function of the hydrometeor content. Here, the PSD is inherited from one of the two French microphysics schemes : ICE3 (1-moment ; [Pinty and Jabouille, 1998](http://195.83.22.22/mesonh/dir_publication/pinty_jabouille_ams_ccp1998.pdf)) or LIMA (2-moments ; [Vié et al. (2016)](https://doi.org/10.5194/gmd-9-567-2016) and [Taufour et al. (2024)](https://doi.org/10.1002/qj.3283)). Currently, tables are generated twice (once with ICE3 PSD and once with LIMA PSD).
+
+`tmat_integration.py` is the Python version of the Fortran program `TmatInt` (`TmatrixIntegration.f90`): same algorithm and same tables (within the 4 significant digits of the text output of `TmatInt`, checked by `tests/tables_generator/test_tmat_integration.py`), written directly in NetCDF. `TmatInt` can still be used with the option `--fortran-int` of `generate_tables.sh` (or `--text`).
+
+**Snow PSD options.** The snow PSD is an option of the microphysics scheme (the mass-size relation of snow is the one of the scheme), integrated for snow (`ss`) and the solid part of melting snow (`ws`):
+* default: gamma PSD of the scheme;
+* `W23`: Wurtz et al. (2023), slope parameter a function of the temperature (the schemes `ICJW` and `LIMC` of `TmatInt` are ICE3 and LIMA with this option);
+* `F07ML`, `F07TR`: [Field et al. (2007)](https://doi.org/10.1002/qj.104) mid-latitude and tropical (used by RTTOV-SCATT), a function of the snow content and of the temperature (limited to -60 to 0 °C).
+
+The tables are named `TmatCoefInt_<scheme>-<option>_1M_<band>ss.nc` (e.g. `TmatCoefInt_ICE3-F07ML_1M_Css.nc`) and used by operadar with `snow_psd = 'F07ML'` (for example) in the configuration file. They are made by `generate_tables.sh --snow-psd F07ML,F07TR,W23 ...` or, for an existing table folder, e.g. C band of David2026PhD:
+```
+python tables_generator/src/tmat_integration.py David2026PhD ss C ICE3 1M --snow-psd F07ML --jobs 8
+```
 
 ## a. Predefined configurations
 These modes create the tables for a given frequency band and for all hydrometeor types (some might be unavailable depending on the chosen band), from predefined parameter files that **should not** be modified. Two configurations are available (see [Lookup table configurations](https://github.com/UMR-CNRM/operadar/wiki/Lookup-table-configurations) for their options and their differences):
@@ -65,18 +77,20 @@ or
 nohup ./generate_tables.sh --default --band C -j 8 > resuCband 2>&1 &
 ```
 and for another band or configuration, e.g. `./generate_tables.sh --default --band W -j 8` or `./generate_tables.sh --David2025AMT --band C -j 8`.
-The option `-j N` runs `Tmat` and `TmatInt` as N parallel processes (blocks of temperatures; the tables are identical to a run with `-j 1`). Use the number of cores of your machine, e.g. `-j $(nproc)`. With `-j 8`, the whole C band set (ICE3 and LIMA, 10 elevations) takes about 25 minutes for David2025AMT and 30 minutes for David2026PhD (the averaging over the orientations of `canting=orient` costs a little more); in NetCDF, the tables of one band take about 1 GB.
+The option `-j N` runs `Tmat` and the integration over the PSD as N parallel processes (blocks of temperatures; the tables are identical to a run with `-j 1`). Use the number of cores of your machine, e.g. `-j $(nproc)`. With `-j 8`, the whole C band set (ICE3 and LIMA, 10 elevations) takes about 25 minutes for David2025AMT and 30 minutes for David2026PhD (the averaging over the orientations of `canting=orient` costs a little more); in NetCDF, the tables of one band take about 1 GB.
 
 Tables will be stored under `tables_generator/tables/<configuration>/` (e.g. `tables/David2026PhD/`) and named after the hydrometeor type, the frequency band, and the microphysics scheme and number of moments used for the integration over the diameters. For example, `TmatCoefInt_ICE3_1M_Crr.nc` will be the table of scattering coefficients in rain, simulated by a C band radar and with the ICE3 PSD (`TmatCoefInt_LIMA_2M_Crr.nc` with the 2-moment LIMA PSD). The single-particle tables are `TmatCoefDiff_Crr.nc`, and the `Tmat` logs `Tmat_Crr.log`.
 
 ### Table format (NetCDF)
-`Tmat` and `TmatInt` write text tables, which `generate_tables.sh` converts to NetCDF (`<table>.nc`, about 10 times smaller) before deleting the text files. The conversion needs a Python with `xarray` and `netCDF4` (the operadar environment): activate it before running the script, or give it with `PYTHON=/path/to/python ./generate_tables.sh ...`. The option `--text` keeps the text tables (no conversion).
+`Tmat` writes text tables, which `generate_tables.sh` converts to NetCDF (`<table>.nc`, about 10 times smaller) before deleting the text files; `tmat_integration.py` reads them and writes the integrated tables directly in NetCDF. This needs a Python with `xarray`, `netCDF4` and `scipy` (the operadar environment): activate it before running the script, or give it with `PYTHON=/path/to/python ./generate_tables.sh ...`. The option `--text` keeps the text tables (no conversion; the integration is then done by `TmatInt`).
 
 In a NetCDF table, each column of the former text table is a variable on the grid of the table:
 * `TmatCoefInt_*`: dimensions `(Tc, ELEV, Fw, M)` for 1-moment species, `(Tc, ELEV, N, M)` for 2-moment species and pristine ice (M in kg/m³, N in m⁻³);
 * `TmatCoefDiff_*`: dimensions `(Tc, ELEV, Fw, D)` (D in mm).
 
 Variables: `sighh`, `sigvv`, `REdeltaco`, `IMdeltaco`, `zhh`, `zdr`, `kdp`, `rhohv`, `Ah`, `Av` (T-matrix), the same with the suffix `R` (Rayleigh), `RR` (rain rate) and `Mfrac` for the integrated tables, and `Dm`, `Deq`, `Deqm`, `Deqr`, `Deqrm` for the single-particle tables. The header parameters (`Tcmin`, `Tcstep`, `ELEVmax`, `expMmin`, `LAM`, `canting`, `ARfunc`...) are global attributes. Values are stored in single precision (as computed by the Fortran programs) and compressed.
+
+**Radar constant.** `zhh` and `zhhR` are 10 log10(λ⁴/(π⁵ |K|²) σ<sub>hh</sub>) with the conventional |K|² of the radar band, the value used by the radar processing and by operadar (option `radar_K2`): 0.93 (L, S, C, X), 0.925 (Ku), 0.92 (K), 0.88 (Ka), 0.75 (W), whatever the temperature (global attribute `K2` of the tables). Tables generated before December 2026 used |K|² of water at each temperature; `python tables_generator/tools/set_radar_constant.py <table folder>` recomputes their `zhh` and `zhhR` from `sighh` and `sighhR` (the other variables do not depend on |K|²). operadar computes Zh from `sighh`, so its results do not depend on these columns.
 
 The tables can be read and plotted directly with `xarray`, e.g.
 ```python

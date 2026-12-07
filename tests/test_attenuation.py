@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
+# OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 """Attenuation of a vertically pointing radar (operadar/radar/attenuation.py): two-way integration of the
 extinction along the vertical from the radar, conversion of Ah, and gas attenuation (pyMPM).
 These tests replace the W-band checks that were run as __main__ of attenuation.py."""
