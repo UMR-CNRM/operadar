@@ -12,3 +12,10 @@ The output file of this model file and configuration already exists: delete it o
 epygram 2.2.0 crashes on import: run `pip install -e .` again from the root of the repository (operadar requires
 epygram < 2.2). See the [Installation tutorial](https://github.com/UMR-CNRM/operadar/wiki/Installation-tutorial).
 
+
+### `NetCDF: Filter error: undefined filter encountered` when reading a MesoNH file
+The file is compressed with zstandard (MesoNH option `MNH_COMPRESS`) and the installed netCDF4 library cannot decode
+it (netCDF4 < 1.7.4 installed with pip). Recent versions of OPERADAR stop with a message that names the missing
+filters. Run `pip install -U "netCDF4>=1.7.4"`: pip then warns that epygram requires netCDF4==1.7.2, which can be
+ignored (OPERADAR, including the reading of AROME FA files, works with both). Or decompress the file with
+`nccopy -d0 <file> <new file>` (netCDF-C built with zstandard).

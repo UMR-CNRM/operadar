@@ -342,8 +342,10 @@ def operadar_profiles(conf:Config, input_file_path:Path, read_tables:bool, table
         conf.save_netcdf_single_hydrometeor = False
 
     print("Reading model variables"); deb = tm.time()
-    profiles = read_mesonh_profiles(filePath=input_file_path, hydrometeorMoments=conf.hydrometeors_moments,
-                                    verbose=verbose)
+    from operadar.read.with_netCDF4 import explain_compression_errors
+    with explain_compression_errors(input_file_path):
+        profiles = read_mesonh_profiles(filePath=input_file_path, hydrometeorMoments=conf.hydrometeors_moments,
+                                        verbose=verbose)
     print("\t--> Done in", round(tm.time() - deb, 2), "seconds")
     outFilePath = define_profiles_output_path(out_dir_path=conf.output_filePath, model=conf.model,
                                               scheme=conf.microphysics_scheme, radar_band=conf.radar_band,

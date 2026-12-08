@@ -8,10 +8,34 @@
 
 import sys
 import numpy as np
+from contextlib import contextmanager
 from netCDF4 import Dataset
 from typing import Sequence
 from operadar.utils.formats_data import get_lat_lon_from_subdomain
 
+
+
+@contextmanager
+def explain_compression_errors(filePath):
+    """Stop with a clear message when the variables of a netCDF file are compressed with a filter that the
+    netCDF4 library cannot decode (e.g. zstandard: MesoNH files written with MNH_COMPRESS), instead of the
+    'NetCDF: Filter error: undefined filter encountered' of the netCDF-C library."""
+    try:
+        yield
+    except RuntimeError as err:
+        if 'filter' not in str(err).lower():
+            raise
+        import netCDF4
+        missing = [name for name in ('zstandard', 'blosc', 'bzip2', 'szip')
+                   if not getattr(netCDF4, f'__has_{name}_support__', 0)]
+        raise SystemExit(
+            f"\n/!\\ ERROR /!\\ {filePath} is compressed with a filter that this netCDF4 library cannot read "
+            f"({err}).\n    netCDF4 {netCDF4.__version__} (netCDF-C {netCDF4.__netcdf4libversion__}) is built "
+            f"without: {', '.join(missing) if missing else '-'}. MesoNH compresses its files with zstandard "
+            "(MNH_COMPRESS).\n"
+            "    Install a netCDF4 that includes it: pip install -U \"netCDF4>=1.7.4\" (pip then warns that epygram "
+            "requires netCDF4==1.7.2: operadar works with both),\n"
+            "    or decompress the file with a netCDF-C built with zstandard: nccopy -d0 <file> <new file>.")
 
 
 def _first_present(variables, names):
