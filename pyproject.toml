@@ -33,7 +33,7 @@ dependencies = [
     "numpy>=2.0",
     "xarray>=2023.2",
     "pandas",
-    "netCDF4",
+    "netCDF4",   # MesoNH files compressed with zstandard (MNH_COMPRESS) need netCDF4>=1.7.4, but epygram>=2.0.9 pins netCDF4==1.7.2: upgrade by hand (see the FAQ)
     "dask>=2023.2",
     "scipy",
     "tqdm>=4.65",

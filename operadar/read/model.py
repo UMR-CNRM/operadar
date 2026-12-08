@@ -36,12 +36,14 @@ def read_model_file(filePath:Path,
     
     if (modelname=="MesoNH"):
         from operadar.read.mesonh import read_mesonh
-        [X, Y, Alt, lon, lat, M, Nc, Tc, p, qv] = read_mesonh(filePath=filePath,
-                                                         micro=micro_scheme,
-                                                         subDomain=domain,
-                                                         hydrometeorMoments=hydrometeorMoments,
-                                                         real_case = real_case,
-                                                         verbose = verbose)
+        from operadar.read.with_netCDF4 import explain_compression_errors
+        with explain_compression_errors(filePath):
+            [X, Y, Alt, lon, lat, M, Nc, Tc, p, qv] = read_mesonh(filePath=filePath,
+                                                             micro=micro_scheme,
+                                                             subDomain=domain,
+                                                             hydrometeorMoments=hydrometeorMoments,
+                                                             real_case = real_case,
+                                                             verbose = verbose)
     elif (modelname=="Arome"):
         from operadar.read.arome import read_arome
         [X, Y, Alt, lon, lat, M, Nc, Tc, p, qv] = read_arome(filePath=filePath,

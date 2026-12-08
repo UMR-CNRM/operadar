@@ -126,3 +126,26 @@ def test_operadar_simulates_the_profiles(profiles_file, tmp_path):
     assert np.isfinite(zh[:, :, 1]).all()                      # rain
     assert (ds['Zh_att'].values <= zh + 1e-3)[np.isfinite(zh)].all()
     ds.close()
+
+
+def test_compression_filter_error_is_explained():
+    from operadar.read.with_netCDF4 import explain_compression_errors
+    with pytest.raises(SystemExit, match=r"(?s)FAKE\.nc is compressed with a filter.*netCDF4>=1\.7\.4"):
+        with explain_compression_errors("FAKE.nc"):
+            raise RuntimeError("NetCDF: Filter error: undefined filter encountered")
+    with pytest.raises(RuntimeError, match="other"):         # other errors are not hidden
+        with explain_compression_errors("FAKE.nc"):
+            raise RuntimeError("other")
+
+
+def test_zstandard_compressed_profiles_are_read(tmp_path):
+    """MesoNH writes compressed files (MNH_COMPRESS: zstandard + shuffle)."""
+    if not getattr(netCDF4, '__has_zstandard_support__', 0):
+        pytest.skip("netCDF4 built without zstandard")
+    path = tmp_path / "Z.1.SEG01.000.nc"
+    with netCDF4.Dataset(path, "w") as d:
+        d.createDimension("level", 3)
+        d.createVariable("Rhod", "f4", ("level",), compression="zstd", complevel=4, shuffle=True)[:] = [1., 2., 3.]
+    with netCDF4.Dataset(path) as d:
+        assert d['Rhod'].filters()['zstd']
+        assert np.allclose(d['Rhod'][:], [1., 2., 3.])
