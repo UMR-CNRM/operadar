@@ -78,6 +78,21 @@ You should also cite the Fortran 77 T-matrix code that is employed to generate t
 
 # Major updates
 
+## December 2026 (version v1.1.0)
+Version v1.1.0 gathers the changes of November and December 2026. The report [What changes in operadar v1.1.0](https://github.com/UMR-CNRM/operadar/blob/master/docs/reports/2026-12_release_v1.1.0.md) lists them and shows their effect on AROME and MesoNH files, with a one-minute summary and the settings that give the results of v1.0.1. New options and models:
+* **Snow PSD option** of the microphysics scheme, `snow_psd`: Wurtz et al. 2023 (W23) or Field et al. 2007 (F07ML, F07TR), with the integration of the lookup tables in Python (see [Recommended options](https://github.com/UMR-CNRM/operadar/wiki/Recommended-options)).
+* **Pristine ice concentration** of the 1-moment schemes, `pristine_ice_concentration`: `'ICE3'` (default: `CIT` of the model file, or 528 m<sup>-3</sup> as ICE3 after nucleation when the file has none, e.g. AROME), `'Meyers_wsat'` (ICE3 nucleation at water saturation, increasing when the temperature decreases) or a constant (see [Simulation configuration](https://github.com/UMR-CNRM/operadar/wiki/Simulation-configuration)).
+* **W band cloud radars**: ground-based (BASTA), airborne (RASTA) and spaceborne (EarthCARE-like) examples, attenuation along the vertical from `radar_altitude`, flight track sections.
+* **MesoNH**: time series files (`.000.nc`): radar variables along the vertical profiles of the profilers over the whole period, compared with the reflectivity simulated by MesoNH (RARE); output files written without the boundary points; altitude of the levels as in MesoNH; clear list of the missing variables; files compressed with zstandard (netCDF4 >= 1.7.4, see the [FAQ](https://github.com/UMR-CNRM/operadar/wiki/FAQ)).
+* **Smaller output files** (values rounded to a useful precision; options `full_precision_output` and `save_contents`), memory and disk space checks.
+* **Documentation**: complete PDF documentation built from LaTeX, recommended options by use case, licence (CeCILL-C) and citation files.
+
+**Changes of the results** (compared with v1.0.1, besides the corrections of the lookup tables of November 2026):
+* **Radar constant**: \|K\|² is the conventional value of the band (0.93 at L, S, C and X bands, 0.75 at W band...), option `radar_K2`; Zh changes slightly, mostly at the high frequencies.
+* **Gas attenuation** (`compute_attenuation = True`): the radar wavelength was passed in mm instead of metres, and the gas attenuation was almost zero. At W band it now reaches about 2.5-3 dB two-way across the troposphere in winter at mid-latitudes (more in humid air): `Zh_att` is lower.
+* **Pristine ice concentration** of AROME (and MesoNH files without `CIT`): 528 m<sup>-3</sup> instead of 800 m<sup>-3</sup>; Zh of the pristine ice +1.8 dB, Kdp about -10 %. Set `pristine_ice_concentration = 800` to keep the previous value.
+* epygram < 2.2 (epygram 2.2.0 crashes on import).
+
 ## November 2026
 Bug fixes and speed-up (x5, x13 in parallel) of the lookup-table generator, David2025AMT and David2026PhD configurations, NetCDF tables, wet hail, sensitivity threshold, MesoNH reader fixes, plot tools, tests and documentation.
 

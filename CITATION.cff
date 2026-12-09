@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If you use OPERADAR, please cite it as below, together with the papers listed in references."
 title: "OPERADAR: Observation oPErator for polarimetric RADAR"
 type: software
-version: 1.0.1
+version: 1.1.0
 license: CECILL-C
 repository-code: "https://github.com/UMR-CNRM/operadar"
 url: "https://github.com/UMR-CNRM/operadar/wiki"
