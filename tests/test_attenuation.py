@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from operadar.radar.attenuation import (compute_attenuated_zh_3D, compute_extinction, compute_gaz_attenuation,
-                                        compute_relative_humidity)
+                                        compute_relative_humidity, table_wavelength_m)
 
 DB = 10. / np.log(10.)         # 4.343: one-way power extinction (m-1) -> dB/m
 LAM = {"C": 0.0532, "X": 0.0319, "Ka": 0.0084, "W": 0.00316}   # wavelengths (m) of the tables
@@ -176,3 +176,26 @@ def test_relative_humidity():
     np.testing.assert_allclose(compute_relative_humidity(tc, rv_sat, p), 100., rtol=1e-6)
     np.testing.assert_allclose(compute_relative_humidity(tc, 0.5 * rv_sat, p),
                                100. * 0.5 * rv_sat / (0.5 * rv_sat + 0.622) * p / esat, rtol=1e-6)
+
+
+# ----------------------------------------------------------------------------------------------------------
+# Wavelength units: the tables store LAM in mm, the gas attenuation needs metres
+# ----------------------------------------------------------------------------------------------------------
+def test_wavelength_of_the_tables_is_converted_to_metres():
+    assert table_wavelength_m({'LAM': {'rr': 3.15}}) == pytest.approx(3.15e-3)
+    assert table_wavelength_m({'LAM': {'rr': 53.2}}) == pytest.approx(0.0532)
+
+
+@pytest.mark.parametrize("lam_mm", [3.15, 8.4, 53.2])
+def test_wavelength_in_mm_is_refused(lam_mm):
+    """A wavelength in mm gave a frequency 1000 times too low and almost no gas attenuation."""
+    tc, p, qv = standard_surface()
+    with pytest.raises(ValueError, match="metres"):
+        compute_gaz_attenuation(tc, p, qv, lam_mm)
+
+
+def test_gas_attenuation_with_the_wavelength_of_the_tables():
+    """W band at the surface: about 0.4-0.6 dB/km one way with the LAM of the tables (mm) converted."""
+    tc, p, qv = standard_surface()
+    a_db_km = compute_gaz_attenuation(tc, p, qv, table_wavelength_m({'LAM': {'rr': 3.15}})) * DB * 1000.
+    assert np.all((a_db_km > 0.35) & (a_db_km < 0.60)), a_db_km.ravel()

@@ -31,6 +31,20 @@ from operadar.radar.pyMPM.MPM import MPM
 # Gas attenuation
 # ======================================================================
 
+def check_wavelength_in_metres(LAM) -> None:
+    """The gas attenuation needs the radar wavelength in metres (L to W bands: 0.003 to 0.3 m). The tables
+    store it in mm (header LAM): a wavelength given in mm gave a frequency 1000 times too low and almost no gas
+    attenuation, so a value outside 1 mm - 1 m is an error."""
+    if not 1e-3 <= float(np.max(LAM)) <= 1.:
+        raise ValueError(f"radar wavelength {LAM}: expected in metres (the LAM of the tables is in mm, "
+                         "multiply it by 1e-3)")
+
+
+def table_wavelength_m(tables_content: dict) -> float:
+    """Radar wavelength (m) of the lookup tables (header LAM, in mm)."""
+    return tables_content['LAM']["rr"] * 1e-3
+
+
 def compute_gaz_attenuation(temperatureC, pressure, qv, LAM):
     """
     Computes gaz attenuation using pyMPM
@@ -51,6 +65,8 @@ def compute_gaz_attenuation(temperatureC, pressure, qv, LAM):
     kext_gaz : 3D array
         Gas extinction coefficient (m⁻¹), shape identical to temperature.
     """
+    check_wavelength_in_metres(LAM)
+
     # Convert specific humidity -> mixing ratio rv
     rv = qv / (1 - qv)
 
