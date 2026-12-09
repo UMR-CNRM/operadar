@@ -11,7 +11,7 @@ build-backend = "setuptools.build_meta"
 # ------------------------------------------------------------
 [project]
 name = "operadar"
-version = "1.0.1"
+version = "1.1.0"
 description = "Radar forward operator developed at the National Centre for Meteorological Research, France"
 requires-python = ">=3.12,<3.14"   # epygram FA library (falfilfa4py): no wheel for 3.14 yet
 
