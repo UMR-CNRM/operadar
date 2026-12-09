@@ -24,7 +24,7 @@ from operadar.radar.sensitivity import apply_sensitivity_threshold, vertical_ran
 from operadar.save.append_dpolvar import append_in_input_file
 from operadar.microphysics.mixed_phase import compute_mixed_phase
 from operadar.radar.dualpol_variables import compute_dualpol_variables
-from operadar.radar.attenuation import compute_extinction
+from operadar.radar.attenuation import compute_extinction, table_wavelength_m
 from operadar.radar.attenuation import compute_attenuated_zh_3D
 from operadar.read.lookup_tables import read_and_extract_tables_content
 from operadar.utils.make_links import link_keys_with_available_hydrometeors
@@ -260,7 +260,7 @@ def operadar(filename: str,
             kext=compute_extinction(temperatureC=Tc,
                                     pressure=p,
                                     qv=qv,
-                                    radar_lam=tables_content['LAM']["rr"],
+                                    radar_lam=table_wavelength_m(tables_content),
                                     ah=dpolDict['Ah'])
             
             zh_att=compute_attenuated_zh_3D(kext=kext,
@@ -374,7 +374,7 @@ def operadar_profiles(conf:Config, input_file_path:Path, read_tables:bool, table
                                          append_in_fa=False, config=conf)
     if conf.compute_attenuation:
         kext = compute_extinction(temperatureC=profiles.Tc, pressure=profiles.p, qv=profiles.qv,
-                                  radar_lam=tables_content['LAM']["rr"], ah=dpolDict['Ah'])
+                                  radar_lam=table_wavelength_m(tables_content), ah=dpolDict['Ah'])
         dpolDict['Zh_att'] = compute_attenuated_zh_3D(kext=kext, model_altitude=profiles.Alt, zh=dpolDict['Zh'],
                                                       radar_altitude=conf.radar_altitude)
         if 'Zh_att' not in conf.dpol2add:
