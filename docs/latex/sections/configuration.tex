@@ -43,6 +43,11 @@ Option & Default & Description \\
 \option{mixed_phase_parametrization}{required}{\code{'Fw_posg'} (graupel and hail of the mixed phase moved to wet
   graupel and wet hail) or \code{'Fw_pos'} (rain also moved); \code{'T_pos'} is not available
   (section~\ref{sec:computed}).}
+\option{pristine_ice_concentration}{'ICE3'}{Concentration of the 1-moment pristine ice (ICE3, ICJW): \code{'ICE3'}
+  (\code{CIT} of the model file, or 528\,m$^{-3}$ where there is none, e.g.\ AROME: ICE3 nucleation at ice
+  saturation), \code{'Meyers_wsat'} (ICE3 nucleation of Meyers et al.\ 1992 at water saturation: 1000\,m$^{-3}$ at
+  $-5\,^\circ$C to 50\,000\,m$^{-3}$ below $-30\,^\circ$C; replaces \code{CIT}) or a constant (m$^{-3}$; 800 before
+  December 2026).}
 \midrule
 \optiongroup{Outputs}
 \option{dpol2add}{required}{List of variables among \code{['Zh','Zdr','Kdp','Rhohv','Ah','Av']}.}

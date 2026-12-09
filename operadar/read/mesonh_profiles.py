@@ -19,7 +19,7 @@ from netCDF4 import Dataset, num2date
 from dataclasses import dataclass, field
 
 from operadar.utils.make_links import link_keys_with_available_hydrometeors, link_varname_with_mesonh_name
-from operadar.read.with_netCDF4 import MESONH_CONCENTRATIONS, DEFAULT_ICE_CONCENTRATION
+from operadar.read.with_netCDF4 import MESONH_CONCENTRATIONS
 
 PROFILERS_GROUP = 'Profilers'
 PROFILE_SUBGROUP = 'Vertical_profile'
@@ -81,7 +81,8 @@ def read_mesonh_profiles(filePath: Path, hydrometeorMoments: dict[str, int], ver
     """Read the vertical profiles of all the profilers of a MesoNH time series file.
 
     Contents: mixing ratios (kg/kg) times the dry air density of the profile (Rhod, kg m-3).
-    Concentrations: as in the 3D files (CIT in m-3 for the 1-moment pristine ice, 800 m-3 if not in the file;
+    Concentrations: as in the 3D files (CIT in m-3 for the 1-moment pristine ice, NaN if not in the file: then
+    set by the option pristine_ice_concentration;
     prognostic concentrations in kg-1 times Rhod for the 2-moment species)."""
     print("\tMesoNH time series file (vertical profiles):", filePath)
     hydrometeors = link_keys_with_available_hydrometeors(hydrometeorMoments=hydrometeorMoments, datatype='model')
@@ -173,6 +174,7 @@ def _profile_concentration(vp, h: str, hydrometeorMoments: dict[str, int], rho: 
     if h == 'ii':
         if 'CIT' in vp.variables:
             return _read(vp, 'CIT')
-        print(f"\tCIT not in the profile {profiler}: pristine ice concentration = {DEFAULT_ICE_CONCENTRATION:g} m-3")
-        return np.full(rho.shape, DEFAULT_ICE_CONCENTRATION)
+        print(f"\tCIT not in the profile {profiler}: pristine ice concentration set by the option "
+              "pristine_ice_concentration")
+        return np.full(rho.shape, np.nan)
     return np.zeros(rho.shape)

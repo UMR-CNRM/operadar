@@ -266,8 +266,6 @@ def get_contents(mnhFile:Dataset,
 
 # Number concentration variables of the 2-moment species (current name, former name)
 MESONH_CONCENTRATIONS = {'rr': ('CRAIN', 'CRAINT'), 'ii': ('CICE', 'CICET'), 'cc': ('CCLOUD', 'CCLOUDT')}
-# Pristine ice concentration of the 1-moment schemes when it is not in the file (as for AROME)
-DEFAULT_ICE_CONCENTRATION = 800.
 
 
 def read_concentration(mnhFile:Dataset, names:tuple, rho3D:np.ndarray,
@@ -299,7 +297,8 @@ def get_concentrations(mnhFile:Dataset,
     """Number concentrations (m-3), depending on the number of moments of each species (and not on the name
     of the scheme: LIMC is 2-moment for cloud water and rain only, its ice is 1-moment as in ICE3/ICJW):
     * 2-moment species: prognostic concentration (CRAIN, CICE, CCLOUD), in kg-1 -> times the dry air density
-    * 1-moment pristine ice: diagnosed concentration CIT (m-3), or 800 m-3 if not in the file (as for AROME)
+    * 1-moment pristine ice: diagnosed concentration CIT (m-3), NaN if not in the file (then set by the option
+      pristine_ice_concentration, see operadar/microphysics/ice_concentration.py)
     * other 1-moment species: not used (0)."""
     concentrations = {key: np.zeros(temperature.shape) for key in hydrometeors}
     for h in hydrometeors:
@@ -312,7 +311,7 @@ def get_concentrations(mnhFile:Dataset,
         elif h == 'ii':
             field = read_concentration(mnhFile, ('CIT',), rho3D, i_min, i_max, j_min, j_max)
             if field is None:
-                print(f"\tCIT not in the file: pristine ice concentration = {DEFAULT_ICE_CONCENTRATION:g} m-3")
-                field = np.full(temperature.shape, DEFAULT_ICE_CONCENTRATION)
+                print("\tCIT not in the file: pristine ice concentration set by the option pristine_ice_concentration")
+                field = np.full(temperature.shape, np.nan)
             concentrations[h] = field
     return concentrations

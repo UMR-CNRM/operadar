@@ -27,7 +27,7 @@ operadar reads the 3D fields of the MesoNH netCDF files of a simulation:
   without `ZS` (orography), the orography is read in another file of the same simulation in the same folder
   (same name up to the second dot, grid containing the grid of the file), otherwise the altitudes are the
   heights above the ground (warning); without `RHOREFZ`, the dry air density is computed from the pressure,
-  temperature and water vapour; without `CIT`, the pristine ice concentration is 800 m<sup>-3</sup>;
+  temperature and water vapour; without `CIT`, the pristine ice concentration is set by the option `pristine_ice_concentration` (528 m<sup>-3</sup> by default);
 * time series files (`.000.nc`): vertical profiles of the profilers (see below).
 
 The altitude of the levels is that of MesoNH: its terrain-following levels (Gal-Chen and Somerville 1975 coordinate)

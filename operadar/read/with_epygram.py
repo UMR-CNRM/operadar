@@ -123,10 +123,9 @@ def get_concentrations(epygram_file,
                 Nc[hydrometeor][level,:,:] = extract_N[level].getdata()
         elif moment == 1 :
             if hydrometeor == 'ii' :
-                Nc["ii"]=800*np.ones(temperature.shape)
-            # TODO : explicitely compute Nc for all one moments species   
-            # elif hydrometeor == 'ii' :
-            #     Nc["ii"]=800*np.ones(temperature.shape)        
+                # no pristine ice concentration in the AROME files: set by the option pristine_ice_concentration
+                # (operadar/microphysics/ice_concentration.py; 800 m-3 before)
+                Nc["ii"]=np.full(temperature.shape, np.nan)
     return Nc
 
 

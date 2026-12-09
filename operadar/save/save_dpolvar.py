@@ -63,6 +63,7 @@ def global_attributes(config, horizontal_resolution) -> dict:
                       # |K|^2 of the radar constant (radar_K2 = None: conventional value of the band)
                       radar_K2 = used_K2(config),
                       mixed_phase_type = config.mixed_phase_parametrization,
+                      pristine_ice_concentration = str(getattr(config, 'pristine_ice_concentration', 'ICE3')),
                       radar_location = str(config.radarloc),
                       scattering_method = config.scattering_method,
                       # lookup tables: configuration = name of the table folder (David2026PhD, David2025AMT...)
