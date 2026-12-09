@@ -1,0 +1,57 @@
+# Once a month, compare the microphysics constants of operadar with the current PHYEX (master on GitHub):
+# tables_generator/tools/check_phyex.py. If PHYEX changed since the reference version, or a constant of operadar
+# differs from PHYEX, an issue "PHYEX changed" is opened (or commented if it is already open).
+# Also run by hand: Actions > phyex > Run workflow (optionally with a PHYEX branch, tag or commit).
+name: phyex
+
+on:
+  schedule:
+    - cron: "0 6 1 * *"   # 1st day of each month, 06:00 UTC
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "PHYEX branch, tag or commit"
+        default: "master"
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install numpy (operadar/microphysics/ice_concentration.py)
+        run: python -m pip install numpy
+      - name: Compare with PHYEX
+        id: check
+        run: |
+          set +e
+          python tables_generator/tools/check_phyex.py --ref "${{ github.event.inputs.ref || 'master' }}" | tee check.txt
+          echo "status=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+      - name: Open or comment the issue
+        if: steps.check.outputs.status != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "The microphysics constants or options of PHYEX changed, or a constant of operadar differs from PHYEX."
+            echo "Check the changes, update the constants of operadar (tables_generator/param/*_constants.txt,"
+            echo "operadar/microphysics/ice_concentration.py) if needed, then write the new reference with"
+            echo '`python tables_generator/tools/check_phyex.py --update` (see the wiki page Generation of the lookup tables).'
+            echo
+            echo '```'
+            cat check.txt
+            echo '```'
+          } > body.md
+          number=$(gh issue list --state open --search "PHYEX changed in:title" --json number --jq '.[0].number')
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body-file body.md
+          else
+            gh issue create --title "PHYEX changed: check the microphysics constants" --body-file body.md
+          fi
+          exit 1

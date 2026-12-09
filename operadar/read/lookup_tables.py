@@ -125,9 +125,15 @@ def find_integrated_table(path_table: str, scheme: str, h: str, hfile: str, mome
 
 def cloud_water_species(hydrometeor:str,
                         cloud_water_over:str,
+                        scheme:str='ICE3',
                         ) -> str :
     """Handle the different name of the cloud water lookup tables (there is
-    one for cloud water over sea and one for cloud water over land)"""
+    one for cloud water over sea and one for cloud water over land).
+    ICE3 has two droplet size distributions: over land (alpha = 1, nu = 3, 300 cm-3, table cl) and over sea
+    (alpha = 3, nu = 1, 100 cm-3, table cs). LIMA has one, alpha = 3, nu = 1 (XALPHAC, XNUC of PHYEX), over
+    land and sea, with the concentration of the model: that of the cs tables."""
+    if scheme[0:3] == 'LIM' and cloud_water_over in ('land', 'sea'):
+        return 'cs'
     if cloud_water_over == 'land' :
         hydrometeor = 'cl'
     elif cloud_water_over == 'sea' :
@@ -185,7 +191,8 @@ def read_and_extract_tables_content(band: str,
     
     for h in hydrometeors:
         if h == 'cc':
-            hfile = cloud_water_species(hydrometeor=h, cloud_water_over=cloud_water_over)
+            hfile = cloud_water_species(hydrometeor=h, cloud_water_over=cloud_water_over,
+                                            scheme=micro_for_table)
         else:
             hfile = h
         

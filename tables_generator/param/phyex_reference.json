@@ -1,0 +1,1303 @@
+{
+ "commit": "e623b0b269bbd65a79a9201d08e0e8bf6d43556c",
+ "extraction": {
+  "mode_ini_rain_ice.F90": {
+   "XAC": [
+    [
+     "",
+     523.5987755982989
+    ]
+   ],
+   "XBC": [
+    [
+     "",
+     3.0
+    ]
+   ],
+   "XCC": [
+    [
+     "",
+     32047875.81699346
+    ]
+   ],
+   "XDC": [
+    [
+     "",
+     2.0
+    ]
+   ],
+   "XAR": [
+    [
+     "",
+     523.5987755982989
+    ]
+   ],
+   "XBR": [
+    [
+     "",
+     3.0
+    ]
+   ],
+   "XCR": [
+    [
+     "",
+     842.0
+    ]
+   ],
+   "XDR": [
+    [
+     "",
+     0.8
+    ]
+   ],
+   "XCCR": [
+    [
+     "",
+     8000000.0
+    ]
+   ],
+   "XCCR2": [
+    [
+     "",
+     800000000.0
+    ]
+   ],
+   "ZXR": [
+    [
+     "",
+     -1.0
+    ]
+   ],
+   "XAI": [
+    [
+     "SELECT(CPRISTINE_ICE):CASE('PLAT')",
+     0.82
+    ],
+    [
+     "SELECT(CPRISTINE_ICE):CASE('COLU')",
+     0.00214
+    ],
+    [
+     "SELECT(CPRISTINE_ICE):CASE('BURO')",
+     44.0
+    ]
+   ],
+   "XBI": [
+    [
+     "SELECT(CPRISTINE_ICE):CASE('PLAT')",
+     2.5
+    ],
+    [
+     "SELECT(CPRISTINE_ICE):CASE('COLU')",
+     1.7
+    ],
+    [
+     "SELECT(CPRISTINE_ICE):CASE('BURO')",
+     3.0
+    ]
+   ],
+   "XC_I": [
+    [
+     "SELECT(CPRISTINE_ICE):CASE('PLAT')",
+     800.0
+    ],
+    [
+     "SELECT(CPRISTINE_ICE):CASE('COLU')",
+     210000.0
+    ],
+    [
+     "SELECT(CPRISTINE_ICE):CASE('BURO')",
+     430000.0
+    ]
+   ],
+   "XDI": [
+    [
+     "SELECT(CPRISTINE_ICE):CASE('PLAT')",
+     1.0
+    ],
+    [
+     "SELECT(CPRISTINE_ICE):CASE('COLU')",
+     1.585
+    ],
+    [
+     "SELECT(CPRISTINE_ICE):CASE('BURO')",
+     1.663
+    ]
+   ],
+   "XAS": [
+    [
+     "IF(LICE_T)",
+     0.069
+    ],
+    [
+     "ELSEIF(LSNOW_T)",
+     0.02
+    ],
+    [
+     "ELSE[IF(LICE_T);ELSEIF(LSNOW_T)]",
+     0.02
+    ]
+   ],
+   "XBS": [
+    [
+     "IF(LICE_T)",
+     2.0
+    ],
+    [
+     "ELSEIF(LSNOW_T)",
+     1.9
+    ],
+    [
+     "ELSE[IF(LICE_T);ELSEIF(LSNOW_T)]",
+     1.9
+    ]
+   ],
+   "XCS": [
+    [
+     "IF(LICE_T)",
+     40.0
+    ],
+    [
+     "ELSEIF(LSNOW_T)",
+     11.52
+    ],
+    [
+     "ELSE[IF(LICE_T);ELSEIF(LSNOW_T)]",
+     5.1
+    ]
+   ],
+   "XDS": [
+    [
+     "IF(LICE_T)",
+     0.55
+    ],
+    [
+     "ELSEIF(LSNOW_T)",
+     0.39
+    ],
+    [
+     "ELSE[IF(LICE_T);ELSEIF(LSNOW_T)]",
+     0.27
+    ]
+   ],
+   "XFVELOS": [
+    [
+     "ELSEIF(LSNOW_T)",
+     0.097
+    ],
+    [
+     "ELSE[IF(LICE_T);ELSEIF(LSNOW_T)]",
+     0.0
+    ]
+   ],
+   "XCCS": [
+    [
+     "",
+     5.0
+    ],
+    [
+     "IF(LUPDATE_SNOW)",
+     "XFRMIN(16)"
+    ]
+   ],
+   "XCXS": [
+    [
+     "",
+     1.0
+    ],
+    [
+     "IF(LUPDATE_SNOW)",
+     "XFRMIN(17)"
+    ]
+   ],
+   "XAG": [
+    [
+     "",
+     19.6
+    ]
+   ],
+   "XBG": [
+    [
+     "",
+     2.8
+    ]
+   ],
+   "XCG": [
+    [
+     "IF(LICE_T)",
+     442.0
+    ],
+    [
+     "ELSE[IF(LICE_T)]",
+     124.0
+    ]
+   ],
+   "XDG": [
+    [
+     "IF(LICE_T)",
+     0.89
+    ],
+    [
+     "ELSE[IF(LICE_T)]",
+     0.66
+    ]
+   ],
+   "XCCG": [
+    [
+     "",
+     500000.0
+    ]
+   ],
+   "XCXG": [
+    [
+     "",
+     -0.5
+    ]
+   ],
+   "XAH": [
+    [
+     "",
+     470.0
+    ]
+   ],
+   "XBH": [
+    [
+     "",
+     3.0
+    ]
+   ],
+   "XCH": [
+    [
+     "",
+     207.0
+    ]
+   ],
+   "XDH": [
+    [
+     "",
+     0.64
+    ]
+   ],
+   "XCCH": [
+    [
+     "",
+     40000.0
+    ]
+   ],
+   "XCXH": [
+    [
+     "",
+     -1.0
+    ]
+   ],
+   "XALPHAC": [
+    [
+     "",
+     1.0
+    ]
+   ],
+   "XNUC": [
+    [
+     "",
+     3.0
+    ]
+   ],
+   "XALPHAC2": [
+    [
+     "",
+     3.0
+    ]
+   ],
+   "XNUC2": [
+    [
+     "",
+     1.0
+    ]
+   ],
+   "XALPHAR": [
+    [
+     "",
+     1.0
+    ]
+   ],
+   "XNUR": [
+    [
+     "",
+     1.0
+    ]
+   ],
+   "XALPHAI": [
+    [
+     "",
+     3.0
+    ]
+   ],
+   "XNUI": [
+    [
+     "",
+     3.0
+    ]
+   ],
+   "XALPHAS": [
+    [
+     "IF(LSNOW_T)",
+     1.0
+    ],
+    [
+     "ELSE[IF(LSNOW_T)]",
+     1.0
+    ]
+   ],
+   "XNUS": [
+    [
+     "IF(LSNOW_T)",
+     1.3
+    ],
+    [
+     "ELSE[IF(LSNOW_T)]",
+     1.0
+    ]
+   ],
+   "XALPHAG": [
+    [
+     "",
+     1.0
+    ]
+   ],
+   "XNUG": [
+    [
+     "",
+     1.0
+    ]
+   ],
+   "XALPHAH": [
+    [
+     "",
+     1.0
+    ]
+   ],
+   "XNUH": [
+    [
+     "",
+     8.0
+    ]
+   ],
+   "XCONC_SEA": [
+    [
+     "",
+     100000000.0
+    ]
+   ],
+   "XCONC_LAND": [
+    [
+     "",
+     300000000.0
+    ]
+   ],
+   "XCONC_URBAN": [
+    [
+     "",
+     500000000.0
+    ]
+   ],
+   "ZFACT_NUCL": [
+    [
+     "SELECT(CPRISTINE_ICE):CASE('PLAT')",
+     1.0
+    ],
+    [
+     "SELECT(CPRISTINE_ICE):CASE('COLU')",
+     25.0
+    ],
+    [
+     "SELECT(CPRISTINE_ICE):CASE('BURO')",
+     17.0
+    ]
+   ],
+   "XNU10": [
+    [
+     "",
+     "50.*ZFACT_NUCL"
+    ]
+   ],
+   "XALPHA1": [
+    [
+     "",
+     4.5
+    ]
+   ],
+   "XBETA1": [
+    [
+     "",
+     0.6
+    ]
+   ],
+   "XNU20": [
+    [
+     "",
+     "1000.*ZFACT_NUCL"
+    ]
+   ],
+   "XALPHA2": [
+    [
+     "",
+     12.96
+    ]
+   ],
+   "XBETA2": [
+    [
+     "",
+     0.639
+    ]
+   ]
+  },
+  "mode_ini_lima_warm.F90": {
+   "XAC": [
+    [
+     "",
+     523.5987755982989
+    ]
+   ],
+   "XBC": [
+    [
+     "",
+     3.0
+    ]
+   ],
+   "XCC": [
+    [
+     "",
+     30000764.80665688
+    ]
+   ],
+   "XDC": [
+    [
+     "",
+     2.0
+    ]
+   ],
+   "XAR": [
+    [
+     "",
+     523.5987755982989
+    ]
+   ],
+   "XBR": [
+    [
+     "",
+     3.0
+    ]
+   ],
+   "XCR": [
+    [
+     "",
+     842.0
+    ]
+   ],
+   "XDR": [
+    [
+     "",
+     0.8
+    ]
+   ],
+   "XCCR": [
+    [
+     "",
+     8000000.0
+    ]
+   ],
+   "XCXR": [
+    [
+     "",
+     -1.0
+    ]
+   ]
+  },
+  "mode_ini_lima_cold_mixed.F90": {
+   "XAI": [
+    [
+     "IF(LICE3) > SELECT(CPRISTINE_ICE_LIMA):CASE('PLAT')",
+     0.82
+    ],
+    [
+     "IF(LICE3) > SELECT(CPRISTINE_ICE_LIMA):CASE('COLU')",
+     0.00214
+    ],
+    [
+     "IF(LICE3) > SELECT(CPRISTINE_ICE_LIMA):CASE('BURO')",
+     44.0
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('PLAT')",
+     0.82
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('COLU')",
+     0.00214
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('BURO')",
+     44.0
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('POIR')",
+     10.0
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('YPLA')",
+     0.744
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('YCOL')",
+     0.03
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('YBUR')",
+     0.29
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('YDRO')",
+     346.3
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('YHCO')",
+     5.6
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('YHBU')",
+     1.033
+    ]
+   ],
+   "XBI": [
+    [
+     "IF(LICE3) > SELECT(CPRISTINE_ICE_LIMA):CASE('PLAT')",
+     2.5
+    ],
+    [
+     "IF(LICE3) > SELECT(CPRISTINE_ICE_LIMA):CASE('COLU')",
+     1.7
+    ],
+    [
+     "IF(LICE3) > SELECT(CPRISTINE_ICE_LIMA):CASE('BURO')",
+     3.0
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('PLAT')",
+     2.5
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('COLU')",
+     1.7
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('BURO')",
+     3.0
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('POIR')",
+     2.7
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('YPLA')",
+     2.47
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('YCOL')",
+     2.0
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('YBUR')",
+     2.41
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('YDRO')",
+     3.0
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('YHCO')",
+     2.6
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('YHBU')",
+     2.59
+    ]
+   ],
+   "XC_I": [
+    [
+     "IF(LICE3) > SELECT(CPRISTINE_ICE_LIMA):CASE('PLAT')",
+     800.0
+    ],
+    [
+     "IF(LICE3) > SELECT(CPRISTINE_ICE_LIMA):CASE('COLU')",
+     210000.0
+    ],
+    [
+     "IF(LICE3) > SELECT(CPRISTINE_ICE_LIMA):CASE('BURO')",
+     430000.0
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('PLAT')",
+     747.0
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('COLU')",
+     196000.0
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('BURO')",
+     400000.0
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('POIR')",
+     7000.0
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('YPLA')",
+     340.14
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('YCOL')",
+     401.65
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('YBUR')",
+     677.43
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('YDRO')",
+     695.83
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('YHCO')",
+     97.7
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('YHBU')",
+     112.5
+    ]
+   ],
+   "XDI": [
+    [
+     "IF(LICE3) > SELECT(CPRISTINE_ICE_LIMA):CASE('PLAT')",
+     1.0
+    ],
+    [
+     "IF(LICE3) > SELECT(CPRISTINE_ICE_LIMA):CASE('COLU')",
+     1.585
+    ],
+    [
+     "IF(LICE3) > SELECT(CPRISTINE_ICE_LIMA):CASE('BURO')",
+     1.663
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('PLAT')",
+     1.0
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('COLU')",
+     1.585
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('BURO')",
+     1.663
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('POIR')",
+     1.235
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('YPLA')",
+     0.87
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('YCOL')",
+     0.83
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('YBUR')",
+     0.96
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('YDRO')",
+     0.61
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('YHCO')",
+     0.63
+    ],
+    [
+     "ELSE[IF(LICE3)] > SELECT(CPRISTINE_ICE_LIMA):CASE('YHBU')",
+     0.72
+    ]
+   ],
+   "XAS": [
+    [
+     "",
+     0.02
+    ]
+   ],
+   "XBS": [
+    [
+     "",
+     1.9
+    ]
+   ],
+   "XCS": [
+    [
+     "IF(LSNOW_T)",
+     11.52
+    ],
+    [
+     "ELSE[IF(LSNOW_T)]",
+     5.0
+    ]
+   ],
+   "XDS": [
+    [
+     "IF(LSNOW_T)",
+     0.39
+    ],
+    [
+     "ELSE[IF(LSNOW_T)]",
+     0.27
+    ]
+   ],
+   "XFVELOS": [
+    [
+     "IF(LSNOW_T)",
+     0.097
+    ],
+    [
+     "ELSE[IF(LSNOW_T)]",
+     0.0
+    ]
+   ],
+   "XCCS": [
+    [
+     "",
+     5.0
+    ]
+   ],
+   "XCXS": [
+    [
+     "",
+     1.0
+    ]
+   ],
+   "XAG": [
+    [
+     "",
+     19.6
+    ]
+   ],
+   "XBG": [
+    [
+     "",
+     2.8
+    ]
+   ],
+   "XCG": [
+    [
+     "",
+     122.0
+    ],
+    [
+     "IF(LICE3)",
+     124.0
+    ]
+   ],
+   "XDG": [
+    [
+     "",
+     0.66
+    ]
+   ],
+   "XCCG": [
+    [
+     "",
+     500000.0
+    ]
+   ],
+   "XCXG": [
+    [
+     "",
+     -0.5
+    ]
+   ],
+   "XAH": [
+    [
+     "",
+     470.0
+    ]
+   ],
+   "XBH": [
+    [
+     "",
+     3.0
+    ]
+   ],
+   "XCH": [
+    [
+     "",
+     201.0
+    ]
+   ],
+   "XDH": [
+    [
+     "",
+     0.64
+    ]
+   ],
+   "XCCH": [
+    [
+     "",
+     40000.0
+    ]
+   ],
+   "XCXH": [
+    [
+     "",
+     -1.0
+    ]
+   ],
+   "XALPHAI": [
+    [
+     "",
+     3.0
+    ]
+   ],
+   "XNUI": [
+    [
+     "",
+     3.0
+    ]
+   ],
+   "XALPHAS": [
+    [
+     "IF(LSNOW_T)",
+     1.0
+    ],
+    [
+     "ELSEIF(NMOM_S.EQ.2)",
+     1.0
+    ],
+    [
+     "ELSE[IF(LSNOW_T);ELSEIF(NMOM_S.EQ.2)]",
+     1.0
+    ]
+   ],
+   "XNUS": [
+    [
+     "IF(LSNOW_T)",
+     1.3
+    ],
+    [
+     "ELSEIF(NMOM_S.EQ.2)",
+     2.0
+    ],
+    [
+     "ELSE[IF(LSNOW_T);ELSEIF(NMOM_S.EQ.2)]",
+     1.0
+    ]
+   ],
+   "XALPHAG": [
+    [
+     "IF(NMOM_G.GE.2)",
+     1.0
+    ],
+    [
+     "ELSE[IF(NMOM_G.GE.2)]",
+     1.0
+    ]
+   ],
+   "XNUG": [
+    [
+     "IF(NMOM_G.GE.2)",
+     2.0
+    ],
+    [
+     "ELSE[IF(NMOM_G.GE.2)]",
+     1.0
+    ]
+   ],
+   "XALPHAH": [
+    [
+     "IF(NMOM_H.GE.2)",
+     1.0
+    ],
+    [
+     "ELSE[IF(NMOM_H.GE.2)]",
+     1.0
+    ]
+   ],
+   "XNUH": [
+    [
+     "IF(NMOM_H.GE.2)",
+     5.0
+    ],
+    [
+     "ELSE[IF(NMOM_H.GE.2)]",
+     8.0
+    ]
+   ],
+   "XNU10": [
+    [
+     "",
+     "50.*ZFACT_NUCL"
+    ]
+   ],
+   "XALPHA1": [
+    [
+     "",
+     4.5
+    ]
+   ],
+   "XBETA1": [
+    [
+     "",
+     0.6
+    ]
+   ],
+   "XNU20": [
+    [
+     "",
+     "1000.*ZFACT_NUCL"
+    ]
+   ],
+   "XALPHA2": [
+    [
+     "",
+     12.96
+    ]
+   ],
+   "XBETA2": [
+    [
+     "",
+     0.639
+    ]
+   ]
+  },
+  "modd_param_lima.F90": {
+   "LICE3": [
+    [
+     "IF(GLDEFAULTVAL)",
+     false
+    ]
+   ],
+   "NMOM_I": [
+    [
+     "IF(GLDEFAULTVAL)",
+     2.0
+    ],
+    [
+     "IF(GLREADNAM) > IF(LICE3)",
+     1.0
+    ]
+   ],
+   "NMOM_S": [
+    [
+     "IF(GLDEFAULTVAL)",
+     1.0
+    ],
+    [
+     "IF(GLREADNAM) > IF(LICE3)",
+     1.0
+    ]
+   ],
+   "NMOM_G": [
+    [
+     "IF(GLDEFAULTVAL)",
+     1.0
+    ],
+    [
+     "IF(GLREADNAM) > IF(LICE3)",
+     1.0
+    ]
+   ],
+   "NMOM_H": [
+    [
+     "IF(GLDEFAULTVAL)",
+     0.0
+    ],
+    [
+     "IF(GLREADNAM) > IF(LICE3)",
+     "MIN(NMOM_H,1)"
+    ]
+   ],
+   "XIFN_CONC(:)": [
+    [
+     "IF(GLDEFAULTVAL)",
+     100.0
+    ]
+   ],
+   "LSNOW_T": [
+    [
+     "IF(GLDEFAULTVAL)",
+     false
+    ]
+   ],
+   "CPRISTINE_ICE_LIMA": [
+    [
+     "IF(GLDEFAULTVAL)",
+     "PLAT"
+    ]
+   ],
+   "LCRYSTAL_SHAPE": [
+    [
+     "IF(GLDEFAULTVAL)",
+     false
+    ]
+   ],
+   "NNB_CRYSTAL_SHAPE": [
+    [
+     "IF(GLDEFAULTVAL)",
+     1.0
+    ]
+   ],
+   "HTYPE_CRYSTAL_SHAPE(1)": [
+    [
+     "IF(GLDEFAULTVAL)",
+     "YPLA"
+    ]
+   ],
+   "HTYPE_CRYSTAL_SHAPE(2)": [
+    [
+     "IF(GLDEFAULTVAL)",
+     "YCOL"
+    ]
+   ],
+   "HTYPE_CRYSTAL_SHAPE(3)": [
+    [
+     "IF(GLDEFAULTVAL)",
+     "YBUR"
+    ]
+   ],
+   "HTYPE_CRYSTAL_SHAPE(4)": [
+    [
+     "IF(GLDEFAULTVAL)",
+     "YDRO"
+    ]
+   ],
+   "NMOM_C": [
+    [
+     "IF(GLDEFAULTVAL)",
+     2.0
+    ],
+    [
+     "IF(GLREADNAM) > IF(LICE3)",
+     1.0
+    ]
+   ],
+   "NMOM_R": [
+    [
+     "IF(GLDEFAULTVAL)",
+     2.0
+    ],
+    [
+     "IF(GLREADNAM) > IF(LICE3)",
+     1.0
+    ]
+   ],
+   "XCCN_CONC(:)": [
+    [
+     "IF(GLDEFAULTVAL)",
+     300.0
+    ]
+   ],
+   "XALPHAC": [
+    [
+     "IF(GLDEFAULTVAL)",
+     3.0
+    ]
+   ],
+   "XNUC": [
+    [
+     "IF(GLDEFAULTVAL)",
+     1.0
+    ]
+   ],
+   "XALPHAR": [
+    [
+     "IF(GLDEFAULTVAL)",
+     1.0
+    ],
+    [
+     "IF(GLREADNAM) > IF(LICE3)",
+     1.0
+    ]
+   ],
+   "XNUR": [
+    [
+     "IF(GLDEFAULTVAL)",
+     2.0
+    ],
+    [
+     "IF(GLREADNAM) > IF(LICE3)",
+     1.0
+    ]
+   ]
+  },
+  "modd_param_icen.F90": {
+   "CPRISTINE_ICE": [
+    [
+     "IF(LLDEFAULTVAL)",
+     "PLAT"
+    ]
+   ],
+   "LRED": [
+    [
+     "IF(LLDEFAULTVAL)",
+     true
+    ],
+    [
+     "IF(LLDEFAULTVAL) > IF(HPROGRAM=='AROME')",
+     false
+    ],
+    [
+     "IF(LLDEFAULTVAL) > ELSEIF(HPROGRAM=='LMDZ')",
+     true
+    ]
+   ],
+   "LFEEDBACKT": [
+    [
+     "IF(LLDEFAULTVAL)",
+     true
+    ]
+   ],
+   "LSNOW_T": [
+    [
+     "IF(LLDEFAULTVAL)",
+     false
+    ]
+   ],
+   "LICE_T": [
+    [
+     "IF(LLDEFAULTVAL)",
+     false
+    ]
+   ],
+   "LOCND2": [
+    [
+     "IF(LLDEFAULTVAL)",
+     false
+    ]
+   ],
+   "LMODICEDEP": [
+    [
+     "IF(LLDEFAULTVAL)",
+     false
+    ]
+   ],
+   "XFRMIN_NAM(16)": [
+    [
+     "IF(LLDEFAULTVAL)",
+     0.0
+    ]
+   ],
+   "XFRMIN_NAM(17)": [
+    [
+     "IF(LLDEFAULTVAL)",
+     0.0
+    ]
+   ]
+  },
+  "ice4_nucleation.func.h": [
+   "ELEMENTALSUBROUTINEICE4_NUCLEATION(CST,PARAMI,ICEP,ICED,ODCOMPUTE,&",
+   "PTHT,PPABST,PRHODREF,PEXN,PLSFACT,PT,&",
+   "PRVT,PICLDFR,PZZZ,PICENU,&",
+   "PCIT,PRVHENI_MR)",
+   "USEMODD_CST,ONLY:CST_T",
+   "USEMODD_PARAM_ICE_N,ONLY:PARAM_ICE_T",
+   "USEMODD_RAIN_ICE_DESCR_N,ONLY:RAIN_ICE_DESCR_T",
+   "USEMODD_RAIN_ICE_PARAM_N,ONLY:RAIN_ICE_PARAM_T",
+   "IMPLICITNONE",
+   "TYPE(CST_T),INTENT(IN)::CST",
+   "TYPE(PARAM_ICE_T),INTENT(IN)::PARAMI",
+   "TYPE(RAIN_ICE_PARAM_T),INTENT(IN)::ICEP",
+   "TYPE(RAIN_ICE_DESCR_T),INTENT(IN)::ICED",
+   "LOGICAL,INTENT(IN)::ODCOMPUTE",
+   "REAL,INTENT(IN)::PTHT",
+   "REAL,INTENT(IN)::PPABST",
+   "REAL,INTENT(IN)::PRHODREF",
+   "REAL,INTENT(IN)::PEXN",
+   "REAL,INTENT(IN)::PLSFACT",
+   "REAL,INTENT(IN)::PT",
+   "REAL,INTENT(IN)::PRVT",
+   "REAL,INTENT(IN)::PICLDFR",
+   "REAL,INTENT(IN)::PZZZ",
+   "REAL,INTENT(IN)::PICENU",
+   "REAL,INTENT(INOUT)::PCIT",
+   "REAL,INTENT(OUT)::PRVHENI_MR",
+   "REAL::ZW",
+   "LOGICAL::GNEGT",
+   "REAL::ZZW,&",
+   "ZUSW,&",
+   "ZSSI",
+   "REAL::ZAM3,ZREDIN",
+   "IF(ODCOMPUTE)THEN",
+   "GNEGT=PT<CST%XTT.AND.PRVT>ICED%XRTMIN(1)",
+   "ELSE",
+   "GNEGT=.FALSE.",
+   "ENDIF",
+   "ZUSW=0.",
+   "ZZW=0.",
+   "IF(GNEGT)THEN",
+   "ZZW=LOG(PT)",
+   "ZUSW=EXP(CST%XALPW-CST%XBETAW/PT-CST%XGAMW*ZZW)",
+   "ZZW=EXP(CST%XALPI-CST%XBETAI/PT-CST%XGAMI*ZZW)",
+   "ENDIF",
+   "ZSSI=0.",
+   "IF(.NOT.PARAMI%LOCND2)THEN",
+   "IF(GNEGT)THEN",
+   "ZZW=MIN(PPABST/2.,ZZW)",
+   "ZSSI=PRVT*(PPABST-ZZW)/(CST%XEPSILO*ZZW)-1.0",
+   "ZUSW=MIN(PPABST/2.,ZUSW)",
+   "ZUSW=(ZUSW/ZZW)*((PPABST-ZZW)/(PPABST-ZUSW))-1.0",
+   "ZSSI=MIN(ZSSI,ZUSW)",
+   "ENDIF",
+   "ZZW=0.",
+   "IF(GNEGT)THEN",
+   "IF(PT<CST%XTT-5.0.AND.ZSSI>0.0)THEN",
+   "ZZW=ICEP%XNU20*EXP(ICEP%XALPHA2*ZSSI-ICEP%XBETA2)",
+   "ELSEIF(PT<=CST%XTT-2.0.AND.PT>=CST%XTT-5.0.AND.ZSSI>0.0)THEN",
+   "ZZW=MAX(ICEP%XNU20*EXP(-ICEP%XBETA2),&",
+   "ICEP%XNU10*EXP(-ICEP%XBETA1*(PT-CST%XTT))*(ZSSI/ZUSW)**ICEP%XALPHA1)",
+   "ENDIF",
+   "ENDIF",
+   "IF(GNEGT)THEN",
+   "ZZW=ZZW*PICENU-PCIT",
+   "ZZW=MIN(ZZW,50.E3)",
+   "ENDIF",
+   "PRVHENI_MR=0.",
+   "IF(GNEGT)THEN",
+   "PRVHENI_MR=MAX(ZZW,0.0)*ICEP%XMNU0/PRHODREF",
+   "PRVHENI_MR=MIN(PRVT,PRVHENI_MR)",
+   "ENDIF",
+   "IF(PARAMI%LFEEDBACKT)THEN",
+   "ZW=0.",
+   "IF(GNEGT)THEN",
+   "ZW=MIN(PRVHENI_MR,&",
+   "MAX(0.,(CST%XTT/PEXN-PTHT)/PLSFACT))/&",
+   "MAX(PRVHENI_MR,1.E-20)",
+   "ENDIF",
+   "PRVHENI_MR=PRVHENI_MR*ZW",
+   "ZZW=ZZW*ZW",
+   "ENDIF",
+   "ELSE",
+   "IF(GNEGT)THEN",
+   "ZZW=MIN(PPABST/2.,ZZW)",
+   "ZREDIN=REDIN(ICEP%TIWMX,PT)",
+   "ZAM3=AM3(ICEP%TIWMX,MAX(ICEP%XFRMIN(27),PT))",
+   "ZZW=ZREDIN*MAX(0.1,((20000.-MIN(20000.,PZZZ))/20000.)**4)&",
+   "&*ZAM3*(0.0001+0.9999*PICLDFR)",
+   "ZZW=MIN(ZZW,50.E3)",
+   "ENDIF",
+   "PRVHENI_MR=0.",
+   "ENDIF",
+   "IF(GNEGT)THEN",
+   "PCIT=MAX(ZZW+PCIT,PCIT)",
+   "ENDIF",
+   "ENDSUBROUTINEICE4_NUCLEATION"
+  ]
+ }
+}

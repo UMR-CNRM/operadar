@@ -39,7 +39,8 @@ Option & Default & Description \\
 \option{hydrometeors_moments}{required}{Number of moments of each hydrometeor, e.g.\
   \code{{'cc':1,'rr':1,'ss':1,'gg':1,'ii':1,'wg':1}}; add \code{'hh':1,'wh':1} for hail and wet hail (L to X
   bands); LIMA 2 moments: \code{'cc':2,'rr':2,'ii':2}.}
-\option{cloud_water_over}{required}{\code{'land'} or \code{'sea'}: cloud water tables \code{cl} or \code{cs}.}
+\option{cloud_water_over}{required}{\code{'land'} or \code{'sea'}: cloud water tables \code{cl} or \code{cs}
+  (ICE3). LIMA has one droplet size distribution: always the \code{cs} tables.}
 \option{mixed_phase_parametrization}{required}{\code{'Fw_posg'} (graupel and hail of the mixed phase moved to wet
   graupel and wet hail) or \code{'Fw_pos'} (rain also moved); \code{'T_pos'} is not available
   (section~\ref{sec:computed}).}
