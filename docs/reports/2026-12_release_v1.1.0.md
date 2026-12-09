@@ -9,7 +9,10 @@ give the details, case by case and change by change.
 ## In one minute
 
 **What you need to do**
-* Update the code (`git pull`) and reinstall (`pip install -e .`), with **epygram < 2.2** (2.2.0 crashes on import).
+* Update the code and reinstall (`pip install -e .`), with **epygram < 2.2** (2.2.0 crashes on import).
+  **Clone made before 1 December 2026: do not run `git pull`** (the history of `master` was rewritten); follow
+  [Updating a clone made before 1 December 2026](https://github.com/UMR-CNRM/operadar/wiki/Installation-tutorial#resync-clone)
+  (`git fetch origin` then `git reset --hard origin/master`). Later clones: `git pull`.
 * Regenerate the lookup tables, or get the new ones: the tables are now NetCDF files, and the default
   configuration (`--default`) is `David2026PhD` (all bands). The former `default` configuration is now called
   `David2025AMT` (C band). See [Generation of the lookup tables](https://github.com/UMR-CNRM/operadar/wiki/Generation-of-the-lookup-tables).

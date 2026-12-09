@@ -30,6 +30,10 @@ It currently requires a repository of lookup tables. These tables contain the sc
 # How to install
 Install `operadar` in a dedicated virtual environment: [Installation-tutorial](https://github.com/UMR-CNRM/operadar/wiki/Installation-tutorial).
 
+**Update**: `git pull` then `pip install -e .`, see [Updating OPERADAR](https://github.com/UMR-CNRM/operadar/wiki/Installation-tutorial#updating).
+:warning: **Clone made before 1 December 2026**: the history of `master` was rewritten; do not run `git pull`, follow
+[these commands](https://github.com/UMR-CNRM/operadar/wiki/Installation-tutorial#resync-clone) once instead.
+
 
 # How to run
 1) To work properly, lookup tables should be generated **before** running `operadar` (unless you have a direct access to the tables).

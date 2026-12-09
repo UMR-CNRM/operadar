@@ -8,10 +8,23 @@ python3 -m venv $HOME/virtual_envs/operadar_env
 source $HOME/virtual_envs/operadar_env/bin/activate
 pip install -U pip setuptools wheel
 git clone https://github.com/UMR-CNRM/operadar.git && cd operadar
+git config pull.ff only                   # git pull refuses to merge diverged histories
 pip install --prefer-binary -e .          # editable mode is required (configFiles/ of the clone)
 \end{lstlisting}
 Details, HPC (belenos) notes and other ways to get Python 3.12: \wiki{Installation-tutorial}. A Fortran compiler
 and LAPACK are only needed to generate the lookup tables (section~\ref{sec:tables}).
+
+\subsection{Updating}
+From the root of the repository, in the operadar environment:
+\begin{lstlisting}
+git switch master && git pull
+pip install --prefer-binary -e .          # the dependencies may have changed
+\end{lstlisting}
+Then compare your configuration files with \code{configFiles/template.py} (new options have default values) and
+regenerate or get the lookup tables when the release says so. \textbf{Clone made before 1 December 2026}: the
+history of \code{master} was rewritten, so do not run \code{git pull}; run once \code{git fetch origin},
+\code{git switch master} and \code{git reset --hard origin/master} instead (details on the
+\wiki{Installation-tutorial}).
 
 \subsection{Running operadar}
 Run operadar from the root of the repository (the paths of the configuration files are relative to it), with

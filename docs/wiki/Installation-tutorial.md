@@ -61,7 +61,10 @@ This guide provides **copy-paste safe**, step-by-step instructions.
    cd $HOME
    git clone https://github.com/UMR-CNRM/operadar.git
    cd operadar
+   git config pull.ff only
    ```
+   `git config pull.ff only` makes `git pull` refuse to merge when it cannot simply move your branch forward
+   (see [Updating OPERADAR](#updating)); `git config --global pull.ff only` does it for all your repositories.
 
 7. **Install OPERADAR in editable mode** (about 2 minutes):
    ```bash
@@ -131,6 +134,32 @@ If `python3 --version` gives another version (e.g. 3.14 on recent Linux distribu
   OPERADAR requires an earlier version. If you installed OPERADAR before December 2026, run `pip install -e .`
   again from the root of the repository.
 
+## <a name="updating"></a>Updating OPERADAR
+
+:warning: **Clone made before 1 December 2026**: do not run `git pull`, follow
+[Updating a clone made before 1 December 2026](#resync-clone) first (once).
+
+From the root of the repository, in the OPERADAR environment:
+
+```bash
+git stash                          # only if you changed files of the repository (e.g. configuration files)
+git switch master
+git pull                           # with pull.ff only, git refuses instead of merging if your master has diverged
+git stash pop                      # only if you ran git stash
+pip install --prefer-binary -e .   # the dependencies may have changed (e.g. epygram < 2.2 since December 2026)
+```
+
+Then, as told by the [Major updates](https://github.com/UMR-CNRM/operadar/wiki/Home) of the new version:
+- **Your configuration files**: new options have default values, so they still work; compare them with
+  `configFiles/template.py` to see the new options.
+- **Lookup tables**: regenerate them, or get the new ones, when the release says so (e.g. v1.1.0: NetCDF tables).
+  Recompile the table generator after a change of its Fortran sources
+  (see [Generation of the lookup tables](https://github.com/UMR-CNRM/operadar/wiki/Generation-of-the-lookup-tables)).
+- **Your own branches**: `git switch <branch>` then `git rebase master` (or `git merge master`).
+
+If `git pull` stops with `Not possible to fast-forward`, your local `master` has commits that are not on GitHub:
+keep them on a branch (`git branch my-work`), then `git reset --hard origin/master`.
+
 ## <a name="resync-clone"></a>Updating a clone made before 1 December 2026
 
 The history of the `master` branch was rewritten on 25 November and 1 December 2026. The code did not change,
@@ -148,7 +177,8 @@ pip install -e .                   # OPERADAR now requires epygram < 2.2
 
 Do not run `git pull` on such a clone: it would bring the old commits back. If you have your own local branches,
 run `git rebase origin/master` on them. Clones made after 1 December 2026 only need `pip install -e .`.
-To make `git pull` refuse any accidental merge: `git config pull.ff only`.
+To make `git pull` refuse any accidental merge: `git config pull.ff only` (or `git config --global pull.ff only`
+for all your repositories). Then use [Updating OPERADAR](#updating) for the next versions.
 
 
 ## Running OPERADAR
