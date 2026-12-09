@@ -143,6 +143,40 @@ The steps of the predefined configurations were chosen with a grid accuracy stud
 
 ***
 
+# Constants of the microphysics schemes (PHYEX)
+The particle size distributions (PSD) of the tables are those of the microphysics schemes of
+[PHYEX](https://github.com/UMR-CNRM/PHYEX) (AROME and Meso-NH). Their constants are in
+`tables_generator/param/<scheme>_constants.txt`, one line per species:
+
+| Column | Meaning | PHYEX (e.g. snow) |
+|---|---|---|
+| `aj`, `bj` | mass-size relation m = a D<sup>b</sup> (kg, m) | `XAS`, `XBS` |
+| `alphaj`, `nuj` | shape of the generalized gamma PSD N(D) = N<sub>0</sub> (α/Γ(ν)) λ<sup>αν</sup> D<sup>αν-1</sup> exp(-(λD)<sup>α</sup>) | `XALPHAS`, `XNUS` |
+| `Xj`, `Cj` | N<sub>0</sub> = C λ<sup>x</sup> of the 1-moment species (for the cloud water, N = C) | `XCXS`, `XCCS` |
+| `ccj`, `ddj` | fall speed v = c D<sup>d</sup>, used for the melting species (`ws`, `wg`, `wh`) | `XCS`, `XDS` |
+
+Files: `ICE3` and `LIMA` (default options of PHYEX), `ICJW` and `LIMC` (snow PSD of Wurtz et al. 2023, `LSNOW_T`
+in PHYEX), `F7ML` and `F7TR` (ICE3 with the snow PSD of Field et al. 2007). The concentration of the 2-moment
+species (pristine ice, and rain and cloud water of LIMA) is that of the model, so `Xj` and `Cj` are not used for
+them. The nucleation constants of the ICE3 pristine ice are in `operadar/microphysics/ice_concentration.py`.
+
+**PHYEX options supported**: the tables correspond to the default options of PHYEX, which are those of
+AROME-France: `CPRISTINE_ICE = 'PLAT'` (ICE3) and `CPRISTINE_ICE_LIMA = 'PLAT'`, `LCRYSTAL_SHAPE = .FALSE.`,
+`LICE3 = .FALSE.` (LIMA), `LICE_T = .FALSE.`, `XFRMIN_NAM(16:17) = 0`, 1-moment snow, graupel and hail in LIMA;
+`LSNOW_T = .TRUE.` with `snow_psd = 'W23'`. Other crystal habits, ICE-T and the 2-moment snow, graupel and hail of
+LIMA (`NMOM_S`, `NMOM_G`, `NMOM_H` = 2: ν = 2, 2 and 5) need other constants and tables. LIMA has one cloud droplet
+PSD over land and sea (α = 3, ν = 1): operadar uses the `cs` tables for LIMA whatever `cloud_water_over`.
+
+**Checking the constants against PHYEX**: `tables_generator/tools/check_phyex.py` reads the PHYEX source files
+(GitHub, or a local clone with `--phyex`), lists the changes of the constants and options since the reference
+version (`tables_generator/param/phyex_reference.json`), and compares the constants of operadar with PHYEX (the
+known differences, with their reason, are listed in the script). It runs on GitHub on the 1st of each month and
+opens an issue when PHYEX changed. After a change of PHYEX: update the constants of operadar if needed (and the
+tables), then run `python tables_generator/tools/check_phyex.py --update` to make the current PHYEX the reference.
+`tests/test_phyex_constants.py` checks the constants against the reference without internet.
+
+***
+
 # 3. Checking the tables with the plot tools
 The scripts of the `plot_tools/` folder plot the tables (run them from this folder; figures are written to `plot_tools/IMG/`). The full guide, with all the options, is [plot_tools/README.md](https://github.com/UMR-CNRM/operadar/blob/master/plot_tools/README.md).
 

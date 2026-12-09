@@ -17,8 +17,8 @@ Options:
 * 'ICE3' (default): CIT of the model file where there is one (MesoNH), else F XNU20 exp(-XBETA2) = 528 m-3 for
   plates (AROME files have no CIT). operadar used 800 m-3 before.
 * 'Meyers_wsat': the nucleation of ICE3 at water saturation (Si = Sw, the upper limit of ICE3), i.e. the largest
-  concentration ICE3 can reach at the temperature: about 1000 m-3 at -5 C, 2000 at -10 C, 9000 at -20 C,
-  48000 at -30 C, 50 L-1 below. Above -2 C (no nucleation in ICE3): the 'ICE3' value. It replaces CIT.
+  concentration ICE3 can reach at the temperature: about 1000 m-3 at -5 C, 2000 at -10 C, 8700 at -20 C,
+  45000 at -30 C, 50 L-1 below. Above -2 C (no nucleation in ICE3): the 'ICE3' value. It replaces CIT.
 * a number: constant concentration (m-3), e.g. 800 for the results of operadar before this option. It replaces
   CIT.
 

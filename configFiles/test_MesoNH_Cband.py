@@ -39,7 +39,7 @@ snow_psd = None
 # ----- Number of moments for each hydrometeor of the microphysics scheme
 #       /!\ Depending on your simulation, please chose cloud water (cc) over land or sea
 hydrometeors_moments = {'cc':1,'rr':1,'ss':1,'gg':1,'ii':1,'wg':1}   # add 'hh':1,'wh':1 for hail and wet hail (L, S, C, X bands)
-cloud_water_over='sea'      # 'land' or 'sea' --> will read either the cl (land) or cs (sea) lookup table
+cloud_water_over='sea'      # 'land' or 'sea' --> will read either the cl (land) or cs (sea) lookup table (ICE3; LIMA: always cs)
 
 # ----- Subdomain : written as [lon_min,lon_max,lat_min,lat_max] for a real case
 #                           or as [i_min,i_max,j_min,j_max] for an idealized case
