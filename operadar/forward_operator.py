@@ -23,6 +23,7 @@ from operadar.radar.geometry import compute_radar_geometry
 from operadar.radar.sensitivity import apply_sensitivity_threshold, vertical_range
 from operadar.save.append_dpolvar import append_in_input_file
 from operadar.microphysics.mixed_phase import compute_mixed_phase
+from operadar.microphysics.ice_concentration import check_option, set_pristine_ice_concentration
 from operadar.radar.dualpol_variables import compute_dualpol_variables
 from operadar.radar.attenuation import compute_extinction
 from operadar.radar.attenuation import compute_attenuated_zh_3D
@@ -62,6 +63,7 @@ class Config:
     save_contents: bool = True
     snow_psd: Optional[str] = None
     radar_K2: Optional[float] = None
+    pristine_ice_concentration: Union[str, float] = 'ICE3'
 
 
 
@@ -157,7 +159,7 @@ def operadar(filename: str,
                                  radar_altitude=radar_altitude, radar_band=radar_band,
                                  distmax_rad=distmax_rad, radarloc=radarloc,
                                  cnst_angle=cnst_angle)
-    
+    check_option(conf.pristine_ice_concentration)
     
     if append_in_file and subDomain != None :
         print('Cannot reinject a subdomain into the original input file. Please, set subDomaine = None to continue.')
@@ -215,6 +217,7 @@ def operadar(filename: str,
                                                            hydrometeorMoments=conf.hydrometeors_moments,
                                                            verbose=get_more_details,
                                                            )
+        Nc = set_pristine_ice_concentration(Nc, Tc, conf.hydrometeors_moments, conf.pristine_ice_concentration)
         # Compute radar geometry
         mask_dist_max, elevations, slant_range = compute_radar_geometry(X=X, Y=Y, Z=Alt, Tc=Tc,
                                                            elev_max=tables_content['ELEVmax']["rr"],
@@ -346,6 +349,8 @@ def operadar_profiles(conf:Config, input_file_path:Path, read_tables:bool, table
     with explain_compression_errors(input_file_path):
         profiles = read_mesonh_profiles(filePath=input_file_path, hydrometeorMoments=conf.hydrometeors_moments,
                                         verbose=verbose)
+    set_pristine_ice_concentration(profiles.Nc, profiles.Tc, conf.hydrometeors_moments,
+                                   conf.pristine_ice_concentration)
     print("\t--> Done in", round(tm.time() - deb, 2), "seconds")
     outFilePath = define_profiles_output_path(out_dir_path=conf.output_filePath, model=conf.model,
                                               scheme=conf.microphysics_scheme, radar_band=conf.radar_band,

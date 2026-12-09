@@ -60,6 +60,12 @@ subDomain = [1.2,3.2,48.2,49.2]
 #                                Please, have a look at the README beforehand.
 mixed_phase_parametrization = 'Fw_posg'
 
+# ----- Pristine ice concentration of the 1-moment schemes (ICE3, ICJW): 'ICE3' (CIT of the model file, or
+#       528 m-3 as ICE3 after nucleation when the file has none, e.g. AROME), 'Meyers_wsat' (ICE3 nucleation at
+#       water saturation: increases from 1000 m-3 at -5 C to 50000 m-3 below -30 C), or a number (m-3, constant;
+#       800 = operadar before December 2026). 'Meyers_wsat' and a number replace CIT.
+pristine_ice_concentration = 'ICE3'
+
 # ----- Additional output : if True, compute the dual-pol variables for each hydrometeor class
 #                           and save the resultant netcdf (1 file/hydrometeor class)
 save_netcdf_single_hydrometeor = False

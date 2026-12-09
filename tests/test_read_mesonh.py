@@ -124,13 +124,18 @@ def test_missing_two_moment_concentration_raises(tmp_path, mnh_file):
         read(path, micro="LIMC", moments=LIMC)
 
 
-def test_one_moment_ice_without_cit_uses_800(tmp_path, mnh_file):
+def test_one_moment_ice_without_cit_is_left_to_the_option(tmp_path, mnh_file):
+    """Without CIT the reader gives NaN; the option pristine_ice_concentration sets it (528 m-3 with 'ICE3')."""
     import shutil
     path = tmp_path / "no_cit.nc"
     shutil.copy(mnh_file, path)
     with netCDF4.Dataset(path, "a") as d:
         d.renameVariable("CIT", "OTHER")
-    np.testing.assert_allclose(read(path, micro="LIMC", moments=LIMC)[6]['ii'], 800.)
+    nc = read(path, micro="LIMC", moments=LIMC)[6]
+    assert np.isnan(nc['ii']).all()
+    from operadar.microphysics.ice_concentration import ice3_concentration, set_pristine_ice_concentration
+    tc = np.full(nc['ii'].shape, -10.)
+    np.testing.assert_allclose(set_pristine_ice_concentration(nc, tc, LIMC, 'ICE3')['ii'], ice3_concentration())
 
 
 
@@ -192,7 +197,7 @@ def test_file_without_halo_takes_the_orography_of_the_simulation(tmp_path, mnh_f
     with netCDF4.Dataset(full) as d:
         zs = d["ZS"][1:-1, 1:-1]
     np.testing.assert_allclose(Z[0], zs + 500.)                               # orography of the other file
-    np.testing.assert_allclose(Nc['ii'], 800.)                                # no CIT
+    assert np.isnan(Nc['ii']).all()                                         # no CIT: set by the option
     rho = p / (287.0597 * (Tc + 273.15) * (1. + qv * 461.525 / 287.0597))
     np.testing.assert_allclose(M['rr'], 1e-4 * rho)                           # density without RHOREFZ
     # on a subdomain too (points strictly inside: lon 51, 52 and lat -19, -18)
