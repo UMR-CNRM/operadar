@@ -96,8 +96,10 @@ You should also cite the Fortran 77 T-matrix code that is employed to generate t
 
 # Major updates
 
-## Since v1.1.0
+## After v1.1.0 (in master, not yet in a release)
 * **LIMA full 2-moment**: 2-moment snow, graupel and hail of LIMA (`NMOM_S`, `NMOM_G`, `NMOM_H` = 2; concentrations `CSNOW`, `CGRAUPEL`, `CHAIL` of Meso-NH), 2-moment melting graupel and hail; tables of `generate_tables.sh --lima-2m` with the PSD shape of PHYEX, as coefficients of one particle as a function of the mean mass M/N (2-moment tables about 100 times smaller and faster to make; older 2-moment tables still read); check of the numbers of moments of the configuration; several ice habits of LIMA (`LCRYSTAL_SHAPE`): the concentrations `CICE2` to `CICE4` are added to `CICE` (see [Simulation configuration](https://github.com/UMR-CNRM/operadar/wiki/Simulation-configuration)).
+* **Melting snow `ws`** (optional, Ryzhkov et al. 2011): lookup tables up to 5 °C (see [Generation of the lookup tables](https://github.com/UMR-CNRM/operadar/wiki/Generation-of-the-lookup-tables)).
+* **`mixed_phase_parametrization = 'T_pos'`** restored: bright band of the operational AROME operator and of the Meso-NH radar simulator (Caumont et al. 2006), for comparisons with these operators; `'Fw_posg'` stays recommended.
 
 ## December 2026 (version v1.1.0)
 Version v1.1.0 gathers the changes of November and December 2026. The report [What changes in operadar v1.1.0](https://github.com/UMR-CNRM/operadar/blob/master/docs/reports/2026-12_release_v1.1.0.md) lists them and shows their effect on AROME and MesoNH files, with a one-minute summary and the settings that give the results of v1.0.1. New options and models:

@@ -1,31 +1,41 @@
 # OPERADAR "Observation oPErator for polarimetric RADAR"
-OPERADAR is developed at CNRM (National Centre for Meteorological Research) 
-to compute synthetic dual-polarization radar variables from model fields in a 3D grid.
+OPERADAR (Observation oPErator for polarimetric RADAR) is a polarimetric radar forward operator developed at CNRM
+(Centre National de Recherches Météorologiques, Météo-France and CNRS). From the 3D fields of a numerical weather
+prediction model, it simulates what a polarimetric radar would observe:
 
-The computed variables include reflectivity $Z_{H}$ , differential reflectivity $Z_{DR}$ , specific differential phase shift $K_{DP}$ , cross-correlation coefficient $\rho_{HV}$ and specific attenuation at horizontal and vertical polarizations $A_{H}$ and $A_{v}$ (3D).
+* reflectivity $Z_{H}$, differential reflectivity $Z_{DR}$, specific differential phase $K_{DP}$ and co-polar
+  correlation coefficient $\rho_{HV}$;
+* specific attenuation at horizontal and vertical polarization, $A_{H}$ and $A_{V}$, and the attenuated
+  reflectivity along the vertical for ground-based, airborne or spaceborne vertically pointing radars.
 
-It is adapted to read AROME and MesoNH atmospheric model files, and the available options (mass-density relations, particle size distributions) are consistent with the microphysics options currently available for these models.
+OPERADAR reads AROME (`.fa`) and Meso-NH (`.nc`) files. Its microphysical assumptions (mass-size relations,
+particle size distributions, number of moments) follow the ICE3 and LIMA schemes of these models, so that the
+simulated radar variables are consistent with the model microphysics. The scattering properties of each
+hydrometeor type are precomputed with the T-matrix method in lookup tables, for eight radar bands from L to W.
 
-OPERADAR is used for research applications, mainly for the evaluation of AROME and MesoNH microphysics schemes in the polarimetric radar space.
-It currently requires a repository of lookup tables. These tables contain the scattering coefficients to compute the polarimetric variables, either in the Rayleigh or Mie scattering regime (with the T-matrix method). 
+OPERADAR is a research tool, used mainly to evaluate the microphysics of AROME and Meso-NH against polarimetric
+radar observations, from weather radars (S, C, X bands) to cloud radars (Ka, W bands).
 
-<span style='color:DodgerBlue;font-weight:bold'>------- NEW SINCE JUNE 2025 ! -------</span>
-<br>OPERADAR software now includes an executable to generate the lookup tables. The scattering coefficients stored in the tables are computed both in the Rayleigh approximation and using the T-matrix method (see [Mishchenko and Travis 1994](https://www.sciencedirect.com/science/article/pii/0030401894907315?via%3Dihub)).
+The documentation is in the [wiki](https://github.com/UMR-CNRM/operadar/wiki) (installation, configuration, recommended options, lookup tables, plot tools, latest changes in [Major updates](https://github.com/UMR-CNRM/operadar/wiki#major-updates)) and in the [PDF documentation](https://raw.githubusercontent.com/wiki/UMR-CNRM/operadar/operadar_documentation.pdf).
 
-### INPUT
-* Model file (`.fa` for AROME files or `.nc` for MesoNH)
+# Using OPERADAR in your work
+OPERADAR is free software (CeCILL-C licence). If you plan to use it in a study, I would be grateful if you could let
+me know (clotilde.augros@meteo.fr), and in any case **before any publication or presentation of results obtained
+with it**. The right options (lookup tables, mixed phase, snow and ice assumptions, radar band and geometry) depend
+on the model, the microphysics scheme and the radar, and some combinations are still being evaluated: I would be
+happy to help you choose the most suitable ones and, where it makes sense, to be involved in the work. This also
+helps to follow and acknowledge the uses of OPERADAR, which is essential to keep developing it. Please also cite the
+references given in [How to cite](#how-to-cite).
+
+# Inputs and output
+### Inputs
+* Model file (`.fa` for AROME files, `.nc` for MesoNH: 3D files or `.000.nc` profiler time series)
 * Configuration file
-* Lookup tables (created beforehand with the table generator executable).
-* For colleagues at CNRM, the default configuration of the tables can be found on HPC at `/home/augros/TmatCoefInt_SCXKaW/`
+* Lookup tables (created beforehand with the table generator, see [Generation of the lookup tables](https://github.com/UMR-CNRM/operadar/wiki/Generation-of-the-lookup-tables)); at Météo-France, the default tables are available on HPC and Lustre (ask for the path by e-mail).
 
-### OUTPUT : netcdf file with
-* X/Y grid horizontal coordinates (1D)
-* model pressure levels vertical coordinates (1D)
-* latitude/longitude fields (2D)
-* dual-pol variables : $Z_{H}$ , $Z_{DR}$ , $K_{DP}$ , $\rho_{HV}$ (3D)
-* specific attenuation : $A_{H}$ , $A_{v}$ (3D)
-* temperature, altitude, contents and concentrations fields (3D)
-* dataset attributes such as the horizontal resolution, the options used to compute the mixed-phase or simulate the radar data.
+### Output
+A NetCDF file with the polarimetric variables, the specific attenuations, the model temperature, altitude, contents and concentrations, and the options of the simulation as attributes (see the [wiki](https://github.com/UMR-CNRM/operadar/wiki#outputs)).
+
 
 # How to install
 Install `operadar` in a dedicated virtual environment: [Installation-tutorial](https://github.com/UMR-CNRM/operadar/wiki/Installation-tutorial).
@@ -38,7 +48,7 @@ Install `operadar` in a dedicated virtual environment: [Installation-tutorial](h
 # How to run
 1) To work properly, lookup tables should be generated **before** running `operadar` (unless you have a direct access to the tables).
 Steps to create the tables are available in [Generation of the lookup tables](https://github.com/UMR-CNRM/operadar/wiki/Generation-of-the-lookup-tables).<br>*--> If you already have access to the tables, you may skip this step.*
-2) A configuration file is red by `operadar` to compute the polarimetric fields, according to your chosen parameterization. See [Simulation configuration](https://github.com/UMR-CNRM/operadar/wiki/Simulation-configuration) for extended explanations.
+2) A configuration file is read by `operadar` to compute the polarimetric fields, according to your chosen parameterization. See [Simulation configuration](https://github.com/UMR-CNRM/operadar/wiki/Simulation-configuration) for extended explanations.
 3) Finally, a shell executable is provided to launch the forward operator for one file at a time. However, `operadar` can be used within other algorithm, to loop on multiple files and eventually with varying configurations over files that share certain common parameters. Explanations are in [Execution of the forward operator](https://github.com/UMR-CNRM/operadar/wiki/Execution-of-operadar)
 
 # Checking the lookup tables
