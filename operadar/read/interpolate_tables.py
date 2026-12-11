@@ -96,6 +96,7 @@ def hypercube_interpolation(
     content: np.ndarray,
     columns_to_retrieve: List[str],
     test_mode: bool = False,
+    content_axis: str = 'expM',
 ) -> Dict[str, np.ndarray]:
     """
     Perform 4D multilinear interpolation on scattering coefficient tables.
@@ -126,6 +127,9 @@ def hypercube_interpolation(
         List of scattering coefficient names to interpolate (e.g., ['sighh', 'sighv'])
     test_mode : bool, optional
         If True, prints debug information for random sample points
+    content_axis : str, optional
+        Grid of the fourth axis: 'expM' (content M, kg m-3) or 'expMmean' (mean mass M/N of the 2-moment
+        tables with layout per_particle, kg); content is then the mean mass
         
     Returns
     -------
@@ -151,7 +155,7 @@ def hypercube_interpolation(
     
     # Check required tableDict keys exist
     required_keys = ['Tcmin', 'Tcmax', 'Tcstep', 'ELEVmin', 'ELEVmax', 'ELEVstep',
-                     'expMmin', 'expMmax', 'expMstep']
+                     f'{content_axis}min', f'{content_axis}max', f'{content_axis}step']
     for key in required_keys:
         if key not in tableDict or hydrometeor not in tableDict[key]:
             raise KeyError(f"Missing required key: tableDict['{key}']['{hydrometeor}']")
@@ -184,9 +188,9 @@ def hypercube_interpolation(
     elev_min, elev_max, step_elev = (tableDict['ELEVmin'][hydrometeor], 
                                      tableDict['ELEVmax'][hydrometeor], 
                                      tableDict['ELEVstep'][hydrometeor])
-    expntM_min, expntM_max, step_expntM = (tableDict['expMmin'][hydrometeor], 
-                                           tableDict['expMmax'][hydrometeor], 
-                                           tableDict['expMstep'][hydrometeor])
+    expntM_min, expntM_max, step_expntM = (tableDict[f'{content_axis}min'][hydrometeor],
+                                           tableDict[f'{content_axis}max'][hydrometeor],
+                                           tableDict[f'{content_axis}step'][hydrometeor])
     
     # Calculate grid dimensions
     n_T = int(np.round((T_max - T_min) / step_T)) + 1

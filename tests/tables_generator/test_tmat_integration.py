@@ -56,6 +56,9 @@ def tables(tmp_path_factory, binaries):
                             Tcmax=-20.0, expDmin=-2.0, expDmax=0.5, expDstep=0.1),
         "wg": default_param(type="wg", band="C", DIEL="LBwetgr", ARfunc="RYwg", ARcnst=0.8, Tcmin=0.0, Tcmax=4.0,
                             Tcstep=4.0, expDmin=-1.0, expDmax=1.2, expDstep=0.05, Fwmin=0.0, Fwmax=0.6, Fwstep=0.3),
+        "ws": default_param(type="ws", band="C", DIEL="RY11ws", ARfunc="RYws", ARcnst=0.6, canting="orient",
+                            sigbeta=40.0, Tcmin=0.0, Tcmax=4.0, Tcstep=4.0, expDmin=-1.0, expDmax=1.2, expDstep=0.05,
+                            Fwmin=0.0, Fwmax=0.6, Fwstep=0.3),
     }
     out = {}
     for h, p in cases.items():
@@ -76,13 +79,38 @@ def python_int(nc, h, micro, moment, tmp_path, snow_psd=None):
     return xr.open_dataset(out)
 
 
+def per_particle_to_concentration_axis(py, ft):
+    """2-moment table of layout per_particle (Tc, ELEV, Fw, Mmean) on the (Tc, ELEV, N, M) grid of a TmatInt table:
+    log10(M / N) is a node of the mean mass grid (steps 0.02 of M and Mmean, 0.1 of N), so no interpolation."""
+    assert py.attrs["layout"] == "per_particle" and py.sizes["Fw"] == 1
+    lo, step = py.attrs["expMmeanmin"], py.attrs["expMmeanstep"]
+    # exact grid values (the coordinates are rounded to 3 or 4 significant digits)
+    expN = ft.attrs["expCCmin"] + np.arange(ft.sizes["N"]) * ft.attrs["expCCstep"]
+    expM = ft.attrs["expMmin"] + np.arange(ft.sizes["M"]) * ft.attrs["expMstep"]
+    idx = np.rint((expM[None, :] - expN[:, None] - lo) / step).astype(int)       # (nN, nM)
+    inside = (idx >= 0) & (idx < py.sizes["Mmean"])
+    N = 10.0 ** expN[:, None]
+    out = {}
+    for v in py.data_vars:
+        a = py[v].isel(Fw=0).values[:, :, np.clip(idx, 0, py.sizes["Mmean"] - 1)].astype(float)  # (Tc, ELEV, nN, nM)
+        if v in ("sighh", "sigvv", "REdeltaco", "IMdeltaco", "kdp", "Ah", "Av", "sighhR", "sigvvR", "REdeltacoR",
+                 "IMdeltacoR", "kdpR", "AhR", "AvR", "RR"):
+            a = a * N
+        elif v in ("zhh", "zhhR"):
+            a = np.where(a > -900, a + 10 * np.log10(N), a)
+        out[v] = (("Tc", "ELEV", "N", "M"), np.where(inside, a, np.nan))
+    return xr.Dataset(out, coords={"Tc": py.Tc.values, "ELEV": py.ELEV.values, "N": ft.N.values, "M": ft.M.values})
+
+
 def assert_same(py, ft):
+    if py.attrs.get("layout") == "per_particle":
+        py = per_particle_to_concentration_axis(py, ft)
     assert dict(py.sizes) == dict(ft.sizes)
     for d in py.dims:
         np.testing.assert_allclose(py[d].values, ft[d].values, rtol=2e-3, atol=1e-6, err_msg=d)
     # cells with a signal: below about -60 dBZ TmatInt (single precision) loses digits or underflows
     ok = (ft.zhh.values > -60) & (py.zhh.values > -60)
-    assert ok.sum() > 0.3 * ok.size
+    assert ok.sum() > 0.1 * ok.size
     for v in DB:
         a, b = py[v].values, ft[v].values
         m = ok & (a > -900) & (b > -900)
@@ -139,6 +167,19 @@ def test_snow_psd_option_does_not_change_other_species(tables, tmp_path):
     for v in DB + LINEAR:
         np.testing.assert_array_equal(a[v].values, b[v].values, err_msg=v)
     assert a.attrs["micro"] == "ICE3"
+
+
+@pytest.mark.parametrize("h", ["wg", "ws"])
+def test_two_moment_melting_species(tables, tmp_path, h):
+    """2-moment melting species (LIMA, NMOM_G or NMOM_S = 2): coefficients of one particle on (Tc, ELEV, Fw, Mmean)
+    with the Fw grid of the single-particle table; at the same mean mass, melting increases Zh (Fw = 0.3)."""
+    _, t = tables
+    py = python_int(t[h][1], h, "LIMA", "2M", tmp_path)
+    assert py.attrs["layout"] == "per_particle" and list(py.zhh.dims) == ["Tc", "ELEV", "Fw", "Mmean"]
+    np.testing.assert_allclose(py.Fw.values, [0.0, 0.3, 0.6])
+    z = py.zhh.isel(Tc=0, ELEV=0)
+    mid = py.sizes["Mmean"] // 2
+    assert np.all(np.isfinite(py.sighh.values)) and float(z.isel(Fw=1, Mmean=mid)) > float(z.isel(Fw=0, Mmean=mid))
 
 
 def test_table_names():

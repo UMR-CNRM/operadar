@@ -19,7 +19,7 @@ from netCDF4 import Dataset, num2date
 from dataclasses import dataclass, field
 
 from operadar.utils.make_links import link_keys_with_available_hydrometeors, link_varname_with_mesonh_name
-from operadar.read.with_netCDF4 import MESONH_CONCENTRATIONS
+from operadar.read.with_netCDF4 import ICE_HABIT_CONCENTRATIONS, MESONH_CONCENTRATIONS, ice_habit_warning
 
 PROFILERS_GROUP = 'Profilers'
 PROFILE_SUBGROUP = 'Vertical_profile'
@@ -165,10 +165,18 @@ def _profile_concentration(vp, h: str, hydrometeorMoments: dict[str, int], rho: 
                            profiler: str) -> np.ndarray:
     """Number concentration (m-3) of hydrometeor h along a profile (see get_concentrations of with_netCDF4)."""
     if hydrometeorMoments.get(h, 1) == 2:
+        def conc(name):
+            units = getattr(vp.variables[name], 'units', 'kg-1').replace(' ', '')
+            return _read(vp, name) * (1. if units in ('m-3', 'm^-3', '/m3') else rho)
         for name in MESONH_CONCENTRATIONS.get(h, ()):
             if name in vp.variables:
-                units = getattr(vp.variables[name], 'units', 'kg-1').replace(' ', '')
-                return _read(vp, name) * (1. if units in ('m-3', 'm^-3', '/m3') else rho)
+                field = conc(name)
+                habits = [n for n in ICE_HABIT_CONCENTRATIONS if n in vp.variables] if h == 'ii' else []
+                for n in habits:
+                    field = field + conc(n)
+                if habits:
+                    print(ice_habit_warning(habits))
+                return field
         raise SystemExit(f"profiler {profiler}: {h} is 2-moment but its concentration "
                          f"({MESONH_CONCENTRATIONS.get(h)}) is not in the file")
     if h == 'ii':

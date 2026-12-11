@@ -114,6 +114,46 @@ def test_limc_two_moment_warm_species_one_moment_ice(mnh_file):
     np.testing.assert_allclose(Nc['ii'], 1e5)          # CIT, not CICE
 
 
+LIMA_FULL_2M = {'cc': 2, 'rr': 2, 'ss': 2, 'gg': 2, 'ii': 2, 'hh': 2, 'wg': 1}
+
+
+def lima_full_2m_file(tmp_path, mnh_file, habits=()):
+    """Copy of the synthetic file with the LIMA concentrations of snow, graupel, hail (and ice habits 2 to 4)."""
+    import shutil
+    path = tmp_path / "lima_2m.nc"
+    shutil.copy(mnh_file, path)
+    with netCDF4.Dataset(path, "a") as d:
+        for name, value in (("CSNOW", 5e4), ("CGRAUPEL", 6e3), ("CHAIL", 70.)) + tuple(habits):
+            var = d.createVariable(name, "f8", ("time", "level", "nj", "ni"))
+            var[:] = np.full((1, NZ, NJ, NI), value)
+            var.units = "kg-1"
+    return path
+
+
+def test_lima_full_two_moment_snow_graupel_hail(tmp_path, mnh_file):
+    """LIMA with NMOM_S, NMOM_G, NMOM_H = 2: CSNOW, CGRAUPEL, CHAIL (kg-1) are read (they were not before
+    12/2026: the 2-moment snow, graupel and hail could not be used)."""
+    Nc = read(lima_full_2m_file(tmp_path, mnh_file), micro="LIMA", moments=LIMA_FULL_2M)[6]
+    rho = air_density(Nc)
+    np.testing.assert_allclose(Nc['ss'], 5e4 * rho)
+    np.testing.assert_allclose(Nc['gg'], 6e3 * rho)
+    np.testing.assert_allclose(Nc['hh'], 70. * rho)
+
+
+def test_lima_one_moment_snow_does_not_read_csnow(tmp_path, mnh_file):
+    Nc = read(lima_full_2m_file(tmp_path, mnh_file), micro="LIMA", moments=LIMA)[6]
+    assert np.all(Nc['ss'] == 0.) and np.all(Nc['gg'] == 0.)
+
+
+def test_multi_habit_ice_is_the_sum_of_the_habits(tmp_path, mnh_file, capsys):
+    """LIMA with LCRYSTAL_SHAPE = T: one concentration per habit (CICE, CICE2, CICE3, CICE4) for the total mass
+    RIT. Before 12/2026 only CICE was read (in a 4-habit run, CICE is far less than 1 % of the ice number)."""
+    path = lima_full_2m_file(tmp_path, mnh_file, habits=(("CICE2", 1e6), ("CICE3", 2e4), ("CICE4", 10.)))
+    Nc = read(path, micro="LIMA", moments=LIMA_FULL_2M)[6]
+    np.testing.assert_allclose(Nc['ii'], (3e5 + 1e6 + 2e4 + 10.) * air_density(Nc))
+    assert "CICE2, CICE3, CICE4 are added to CICE" in capsys.readouterr().out
+
+
 def test_missing_two_moment_concentration_raises(tmp_path, mnh_file):
     import shutil
     path = tmp_path / "no_crain.nc"

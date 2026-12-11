@@ -44,7 +44,7 @@ operadar uses the values at the closest table bound outside these ranges.
 
 Grid steps: elevation 10°; diameter 0.02 in log10(D); temperature 5 °C (ice, snow, rain, cloud; 2 °C for Ka-band rain), 10 °C (graupel, hail), 2 °C for wet graupel (1 °C at K, Ka, W); Fw 0.01. They were chosen with a grid accuracy study (interpolation errors ≤ 0.05 dB on Zh, ≤ 0.02 dB on Zdr (0.06 dB along elevation), ≤ 1 % on Kdp), see `tables_generator/tools/grid_study/SUMMARY.md`.
 
-Particle size distributions: ICE3 (1 moment) for all types; LIMA with 2 moments for rain, cloud and pristine ice.
+Particle size distributions: ICE3 (1 moment) for all types; LIMA with 2 moments for rain, cloud and pristine ice. With `generate_tables.sh --lima-2m`, also the LIMA 2-moment snow, graupel, hail, melting graupel and melting hail (LIMA full 2-moment).
 
 ICE3 snow: the size distribution of ICE3 snow contains very large, low-density flakes at high content. With the diameter range above, the fraction of the snow mass inside the table (`Mfrac`) is 1.00 up to 5 g/m³ and 0.98 at 7 g/m³ (S band; before November 2026 the tables stopped at 50 mm: 0.91 at 3 g/m³ and 0.62 at 5 g/m³ at C band).
 

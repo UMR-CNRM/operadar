@@ -130,8 +130,8 @@ class TestParameterFiles:
         assert p["type"] == m.group(2)
         assert abs(p["LAM"] - LAM_MM[p["band"]]) < 0.06, f"LAM={p['LAM']} inconsistent with band {p['band']}"
         assert p["canting"] in ("nocant", "analyt", "orient")
-        assert p["DIEL"] in ("Liebe91", "RY19dry", "LBwetgr", "MGwMA08")
-        assert p["ARfunc"] in ("BR02", "CNST", "AUds", "RYdg", "RYwg")
+        assert p["DIEL"] in ("Liebe91", "RY19dry", "LBwetgr", "MGwMA08", "RY11ws")
+        assert p["ARfunc"] in ("BR02", "CNST", "AUds", "RYdg", "RYwg", "RYws")
 
     # Options of the predefined configurations (canting, sigbeta, ARfunc, ARcnst), from Table 4.3 of C. David's
     # PhD thesis (2026): REF = David et al. (2025, AMT), NEW = thesis. Hail is included in graupel in the thesis
@@ -498,6 +498,35 @@ class TestTmat:
             assert rw["zhh"] == pytest.approx(rd["zhh"], abs=0.01)
         for r0, r1 in zip(by_fw[0.0], by_fw[1.0]):
             assert r1["zhh"] > r0["zhh"], r0["D"]
+
+    def test_ry11ws_melting_snow(self, sandbox, report):
+        """Melting snow of Ryzhkov et al. (2011) (DIEL RY11ws, ARfunc RYws): with Fw = 0 it is the dry snow of the
+        same axis ratio and density; the melted water does not soak the snowflake (eq 10) and the permittivity
+        (eq 6-9) is that of a snow matrix with water inclusions at low water fractions, so that it is much less
+        bright than with the wet graupel model of Le Bastard (LBwetgr), whose shell is 90 % water at once."""
+        common = dict(band="C", ARcnst=0.6, canting="orient", sigbeta=40.0, Tcmin=0.0, Tcmax=0.0, expDmin=0.0,
+                      expDmax=1.0, expDstep=0.1)
+        ry = tmat_rows(sandbox, type="ws", DIEL="RY11ws", ARfunc="RYws", Fwmin=0.0, Fwmax=1.0, Fwstep=0.25,
+                       **common)
+        lb = tmat_rows(sandbox, type="ws", DIEL="LBwetgr", ARfunc="RYws", Fwmin=0.0, Fwmax=1.0, Fwstep=0.25,
+                       **common)
+        dry = tmat_rows(sandbox, type="ss", DIEL="RY19dry", ARfunc="CNST", **common)
+        by_fw = lambda rows: {fw: [r for r in rows if r["Fw"] == fw] for fw in sorted({r["Fw"] for r in rows})}  # noqa: E731
+        ry_fw, lb_fw = by_fw(ry), by_fw(lb)
+        with report.figure("Melting snow, C band, 0 C: Ryzhkov et al. 2011 (lines), Le Bastard (dashed)") as ax:
+            ax.plot(col(dry, "D"), col(dry, "zhh"), "k:", label="dry snow")
+            for fw in ry_fw:
+                line, = ax.plot(col(ry_fw[fw], "D"), col(ry_fw[fw], "zhh"), label=f"Fw = {fw}")
+                ax.plot(col(lb_fw[fw], "D"), col(lb_fw[fw], "zhh"), "--", color=line.get_color())
+            ax.set(xlabel="D (mm)", ylabel="Zh (dBZ)")
+            ax.legend()
+        for rw, rd in zip(ry_fw[0.0], dry):
+            assert rw["zhh"] == pytest.approx(rd["zhh"], abs=0.01)
+        for fw in (0.25, 0.5):
+            for r_ry, r_lb in zip(ry_fw[fw], lb_fw[fw]):
+                assert r_ry["zhh"] < r_lb["zhh"] - 3, (fw, r_ry["D"])
+        for r_ry, r_lb in zip(ry_fw[1.0], lb_fw[1.0]):       # fully melted: the same raindrop in both models
+            assert r_ry["zhh"] == pytest.approx(r_lb["zhh"], abs=0.05)
 
     @pytest.mark.parametrize("typeh,arfunc,arcnst,dmin", [("ss", "AUds", 0.75, -1.0), ("ii", "CNST", 0.2, -2.0)],
                              ids=["snow", "pristine ice"])

@@ -264,8 +264,19 @@ def get_contents(mnhFile:Dataset,
 
 
 
-# Number concentration variables of the 2-moment species (current name, former name)
-MESONH_CONCENTRATIONS = {'rr': ('CRAIN', 'CRAINT'), 'ii': ('CICE', 'CICET'), 'cc': ('CCLOUD', 'CCLOUDT')}
+# Number concentration variables of the 2-moment species (current name, former name): LIMA CLIMA_WARM_NAMES and
+# CLIMA_COLD_NAMES (snow, graupel and hail are 2-moment with NMOM_S, NMOM_G, NMOM_H = 2)
+MESONH_CONCENTRATIONS = {'rr': ('CRAIN', 'CRAINT'), 'ii': ('CICE', 'CICET'), 'cc': ('CCLOUD', 'CCLOUDT'),
+                         'ss': ('CSNOW', 'CSNOWT'), 'gg': ('CGRAUPEL', 'CGRAUPELT'), 'hh': ('CHAIL', 'CHAILT')}
+# LIMA with several ice crystal habits (LCRYSTAL_SHAPE = T): one total mass RIT and one concentration per habit,
+# CICE (habit 1) and these ones (CLIMA_SHAPE_NAMES); the mass of habit k is RIT * N_k / sum(N)
+ICE_HABIT_CONCENTRATIONS = ('CICE2', 'CICE3', 'CICE4')
+
+
+def ice_habit_warning(names: list[str]) -> str:
+    return (f"\tMulti-habit LIMA run: the concentrations {', '.join(names)} are added to CICE (total number of "
+            "ice crystals). /!\\ All the habits are computed with the pristine ice table of the scheme (plates): "
+            "their own mass-size relation and shape are not taken into account")
 
 
 def read_concentration(mnhFile:Dataset, names:tuple, rho3D:np.ndarray,
@@ -296,7 +307,8 @@ def get_concentrations(mnhFile:Dataset,
                        j_min:int, j_max:int,):
     """Number concentrations (m-3), depending on the number of moments of each species (and not on the name
     of the scheme: LIMC is 2-moment for cloud water and rain only, its ice is 1-moment as in ICE3/ICJW):
-    * 2-moment species: prognostic concentration (CRAIN, CICE, CCLOUD), in kg-1 -> times the dry air density
+    * 2-moment species: prognostic concentration (CCLOUD, CRAIN, CICE, CSNOW, CGRAUPEL, CHAIL), in kg-1 -> times
+      the dry air density; pristine ice of a multi-habit LIMA run: sum of CICE, CICE2, CICE3, CICE4
     * 1-moment pristine ice: diagnosed concentration CIT (m-3), NaN if not in the file (then set by the option
       pristine_ice_concentration, see operadar/microphysics/ice_concentration.py)
     * other 1-moment species: not used (0)."""
@@ -307,6 +319,12 @@ def get_concentrations(mnhFile:Dataset,
             field = None if names is None else read_concentration(mnhFile, names, rho3D, i_min, i_max, j_min, j_max)
             if field is None:
                 raise KeyError(f"{h} is 2-moment but its concentration ({names}) is not in the file")
+            if h == 'ii':
+                habits = [name for name in ICE_HABIT_CONCENTRATIONS if name in mnhFile.variables]
+                for name in habits:
+                    field = field + read_concentration(mnhFile, (name,), rho3D, i_min, i_max, j_min, j_max)
+                if habits:
+                    print(ice_habit_warning(habits))
             concentrations[h] = field
         elif h == 'ii':
             field = read_concentration(mnhFile, ('CIT',), rho3D, i_min, i_max, j_min, j_max)

@@ -1,12 +1,29 @@
 # Description of the software
-OPERADAR "Observation oPErator for polarimetric RADAR" is developed at CNRM (National Centre for Meteorological Research) 
-to compute synthetic dual-polarization radar variables from model fields in a 3D grid.
+OPERADAR (Observation oPErator for polarimetric RADAR) is a polarimetric radar forward operator developed at CNRM
+(Centre National de Recherches Météorologiques, Météo-France and CNRS). From the 3D fields of a numerical weather
+prediction model, it simulates what a polarimetric radar would observe:
 
-The computed variables include reflectivity $Z_{H}$ , differential reflectivity $Z_{DR}$ , specific differential phase shift $K_{DP}$ , cross-correlation coefficient $\rho_{HV}$ and specific attenuation at horizontal and vertical polarizations $A_{H}$ and $A_{v}$ (3D).
+* reflectivity $Z_{H}$, differential reflectivity $Z_{DR}$, specific differential phase $K_{DP}$ and co-polar
+  correlation coefficient $\rho_{HV}$;
+* specific attenuation at horizontal and vertical polarization, $A_{H}$ and $A_{V}$, and the attenuated
+  reflectivity along the vertical for ground-based, airborne or spaceborne vertically pointing radars.
 
-It is adapted to read AROME and MesoNH atmospheric model files, and the available options (mass-density relations, particle size distributions) are consistent with the microphysics options currently available for these models.
+OPERADAR reads AROME (`.fa`) and Meso-NH (`.nc`) files. Its microphysical assumptions (mass-size relations,
+particle size distributions, number of moments) follow the ICE3 and LIMA schemes of these models, so that the
+simulated radar variables are consistent with the model microphysics. The scattering properties of each
+hydrometeor type are precomputed with the T-matrix method in lookup tables, for eight radar bands from L to W.
 
-OPERADAR is used for research applications, mainly for the evaluation of AROME and MesoNH microphysics schemes in the polarimetric radar space.
+OPERADAR is a research tool, used mainly to evaluate the microphysics of AROME and Meso-NH against polarimetric
+radar observations, from weather radars (S, C, X bands) to cloud radars (Ka, W bands).
+
+# Using OPERADAR in your work
+OPERADAR is free software (CeCILL-C licence). If you plan to use it in a study, I would be grateful if you could let
+me know (clotilde.augros@meteo.fr), and in any case **before any publication or presentation of results obtained
+with it**. The right options (lookup tables, mixed phase, snow and ice assumptions, radar band and geometry) depend
+on the model, the microphysics scheme and the radar, and some combinations are still being evaluated: I would be
+happy to help you choose the most suitable ones and, where it makes sense, to be involved in the work. This also
+helps to follow and acknowledge the uses of OPERADAR, which is essential to keep developing it. Please also cite the
+references given in [How to cite](#how-to-cite).
 
 # Documentation
 * This wiki: [Installation](https://github.com/UMR-CNRM/operadar/wiki/Installation-tutorial), [Simulation configuration](https://github.com/UMR-CNRM/operadar/wiki/Simulation-configuration) (all the options), [Execution](https://github.com/UMR-CNRM/operadar/wiki/Execution-of-operadar), [Recommended options by use case](https://github.com/UMR-CNRM/operadar/wiki/Recommended-options) (including the snow options), [Lookup tables](https://github.com/UMR-CNRM/operadar/wiki/Generation-of-the-lookup-tables), [Plot tools](https://github.com/UMR-CNRM/operadar/wiki/Plot-tools).
@@ -15,7 +32,7 @@ OPERADAR is used for research applications, mainly for the evaluation of AROME a
 # OPERADAR in a glimpse
 ###  INPUTs
 To work properly `operadar` requires the following elements or files : 
-* Model file (`.fa` for AROME files or `.nc` for MesoNH)
+* Model file (`.fa` for AROME files, `.nc` for MesoNH: 3D files or `.000.nc` profiler time series)
 * Configuration file
 * Lookup tables (created beforehand with the table generator executable). 
 
@@ -60,6 +77,7 @@ comparison of two runs, storm swaths), see [Plot tools](https://github.com/UMR-C
 |`ii`| pristine ice |
 |`wh`| wet hail |
 |`wg`| wet graupel |
+|`ws`| melting snow (optional, Ryzhkov et al. 2011) |
 
 # How to cite
 
@@ -77,6 +95,9 @@ You should also cite the Fortran 77 T-matrix code that is employed to generate t
 
 
 # Major updates
+
+## Since v1.1.0
+* **LIMA full 2-moment**: 2-moment snow, graupel and hail of LIMA (`NMOM_S`, `NMOM_G`, `NMOM_H` = 2; concentrations `CSNOW`, `CGRAUPEL`, `CHAIL` of Meso-NH), 2-moment melting graupel and hail; tables of `generate_tables.sh --lima-2m` with the PSD shape of PHYEX, as coefficients of one particle as a function of the mean mass M/N (2-moment tables about 100 times smaller and faster to make; older 2-moment tables still read); check of the numbers of moments of the configuration; several ice habits of LIMA (`LCRYSTAL_SHAPE`): the concentrations `CICE2` to `CICE4` are added to `CICE` (see [Simulation configuration](https://github.com/UMR-CNRM/operadar/wiki/Simulation-configuration)).
 
 ## December 2026 (version v1.1.0)
 Version v1.1.0 gathers the changes of November and December 2026. The report [What changes in operadar v1.1.0](https://github.com/UMR-CNRM/operadar/blob/master/docs/reports/2026-12_release_v1.1.0.md) lists them and shows their effect on AROME and MesoNH files, with a one-minute summary and the settings that give the results of v1.0.1. New options and models:

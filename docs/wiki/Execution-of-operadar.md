@@ -163,7 +163,7 @@ value of the configuration file.
 | `hydrometeorMoments` | <span style='color:green'>optional</span> | Dictionary `{'hydrometeor': number of moments}` (config: `hydrometeors_moments`). |
 | `cloud_water_over` | <span style='color:green'>optional</span> | `'land'` or `'sea'`: cloud water tables `cl` or `cs`. |
 | `subDomain` | <span style='color:green'>optional</span> | `[lon_min,lon_max,lat_min,lat_max]` (real case), `[i_min,i_max,j_min,j_max]` (idealized case) or `None` (all the points). |
-| `mixed_phase_parametrization` | <span style='color:green'>optional</span> | `'Fw_pos'` or `'Fw_posg'` (`'T_pos'` is not available, see [Simulation configuration](https://github.com/UMR-CNRM/operadar/wiki/Simulation-configuration)). |
+| `mixed_phase_parametrization` | <span style='color:green'>optional</span> | `'Fw_posg'`, `'Fw_pos'` or `'T_pos'` (see [Simulation configuration](https://github.com/UMR-CNRM/operadar/wiki/Simulation-configuration)). |
 | `save_netcdf_single_hydrometeor` | <span style='color:green'>optional</span> | Also save one file per hydrometeor type. |
 | `dpol2add` | <span style='color:green'>optional</span> | List of variables among `['Zh','Zdr','Kdp','Rhohv','Ah','Av']`. |
 | `scattering_method` | <span style='color:green'>optional</span> | `'Tmatrix'` (only method currently used). |

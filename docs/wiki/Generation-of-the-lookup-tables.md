@@ -61,6 +61,40 @@ The tables are named `TmatCoefInt_<scheme>-<option>_1M_<band>ss.nc` (e.g. `TmatC
 python tables_generator/src/tmat_integration.py David2026PhD ss C ICE3 1M --snow-psd F07ML --jobs 8
 ```
 
+**LIMA full 2-moment** (`NMOM_S`, `NMOM_G`, `NMOM_H` = 2 in Meso-NH): `generate_tables.sh --lima-2m ...` adds the
+2-moment LIMA tables of snow, graupel, hail and of the melting graupel and hail, `TmatCoefInt_LIMA_2M_<band>ss.nc`,
+`gg`, `hh`, `wg`, `wh` (and `TmatCoefInt_LIMA-W23_2M_<band>ss.nc` for `LSNOW_T` when `W23` is in `--snow-psd`), with
+the PSD shape of PHYEX for 2 moments (`tables_generator/param/LIMA_2M_constants.txt`). For an existing table
+folder, e.g. W band of David2026PhD:
+```
+python tables_generator/src/tmat_integration.py David2026PhD gg W LIMA 2M --jobs 8
+```
+
+**2-moment tables: coefficients of one particle.** For a PSD of fixed shape (α, ν), the PSD of the content M and
+of the concentration N is N times the PSD of one particle per m<sup>3</sup> of mass M/N. The 2-moment tables
+(layout `per_particle`) therefore hold the coefficients of one particle per m<sup>3</sup> on the grid
+`(Tc, ELEV, Fw, Mmean)`, Mmean = M/N the mean mass of the particles (kg), and operadar interpolates them at M/N and
+multiplies them by N. Fw is a true axis for the melting species (one value, 0, for the dry species). Before
+December 2026 the 2-moment tables had a concentration axis (`(Tc, ELEV, N, M)`, 91 values of N): the same
+information 91 to 131 times larger, and no 2-moment melting species. These tables (and those of `--fortran-int`)
+are still read. Sizes at W band: 2-moment graupel 157 MB → 0.6 MB, integrated in about 1 s instead of 1 minute;
+2-moment melting graupel 1.0 GB (1-moment: 0.6 GB; with a concentration axis it would be about 76 GB).
+
+**Melting snow (`ws`)**: parameter files `TmatParam_<band>ws_David2026PhD`, melting snow of
+[Ryzhkov et al. (2011)](https://doi.org/10.1175/2010JAMC2363.1) (`DIEL = RY11ws`, `ARfunc = RYws`): the melted water
+does not soak the snowflake (volume (1-Fw) m/ρs + Fw m/ρw, eq. 10), the permittivity mixes a dry snow matrix with water
+inclusions and a water matrix with snow inclusions (Maxwell Garnett, eqs. 6-9), the axis ratio and the width of the
+canting angle distribution change linearly with Fw to those of the raindrop (eqs. 14 and 21). `ws` is not in the
+default list of `generate_tables.sh` (Tmat takes about 15 hours for the W band with 8 processes). The ws tables
+stop at Tcmax = 5 °C (4 °C for the bands with a 2 °C step): at W band the T-matrix does not converge above
+(large melting flakes), melting snow is
+negligible above +5 °C, and operadar uses the last row above it. At C band and
+0 °C, at constant precipitation rate, this uniform model gives a bright band about 2 dB above the rain (1 and
+5 mm/h); the wet graupel model of Le Bastard used before (`DIEL = LBwetgr`, a shell that is 90 % water at once) gave
+about 20 dB. Ryzhkov et al. (2011) note that a non-uniform water distribution gives a more realistic bright band.
+operadar computes the melting snow when `'ws'` is in `hydrometeors_moments` and its tables exist (mixed phase where
+rain coexists with snow, as graupel and hail).
+
 ## a. Predefined configurations
 These modes create the tables for a given frequency band and for all hydrometeor types (some might be unavailable depending on the chosen band), from predefined parameter files that **should not** be modified. Two configurations are available (see [Lookup table configurations](https://github.com/UMR-CNRM/operadar/wiki/Lookup-table-configurations) for their options and their differences):
 * `--David2026PhD` (all bands: L, S, C, X, Ku, K, Ka, W), the **default** configuration: `--default` is an alias for it;
@@ -85,7 +119,7 @@ Tables will be stored under `tables_generator/tables/<configuration>/` (e.g. `ta
 `Tmat` writes text tables, which `generate_tables.sh` converts to NetCDF (`<table>.nc`, about 10 times smaller) before deleting the text files; `tmat_integration.py` reads them and writes the integrated tables directly in NetCDF. This needs a Python with `xarray`, `netCDF4` and `scipy` (the operadar environment): activate it before running the script, or give it with `PYTHON=/path/to/python ./generate_tables.sh ...`. The option `--text` keeps the text tables (no conversion; the integration is then done by `TmatInt`).
 
 In a NetCDF table, each column of the former text table is a variable on the grid of the table:
-* `TmatCoefInt_*`: dimensions `(Tc, ELEV, Fw, M)` for 1-moment species, `(Tc, ELEV, N, M)` for 2-moment species and pristine ice (M in kg/m³, N in m⁻³);
+* `TmatCoefInt_*`: dimensions `(Tc, ELEV, Fw, M)` for 1-moment species (M in kg/m³), `(Tc, ELEV, Fw, Mmean)` for 2-moment species and pristine ice (coefficients of one particle per m³, Mmean = M/N in kg, attribute `layout = per_particle`; tables made before December 2026: `(Tc, ELEV, N, M)`, N in m⁻³);
 * `TmatCoefDiff_*`: dimensions `(Tc, ELEV, Fw, D)` (D in mm).
 
 Variables: `sighh`, `sigvv`, `REdeltaco`, `IMdeltaco`, `zhh`, `zdr`, `kdp`, `rhohv`, `Ah`, `Av` (T-matrix), the same with the suffix `R` (Rayleigh), `RR` (rain rate) and `Mfrac` for the integrated tables, and `Dm`, `Deq`, `Deqm`, `Deqr`, `Deqrm` for the single-particle tables. The header parameters (`Tcmin`, `Tcstep`, `ELEVmax`, `expMmin`, `LAM`, `canting`, `ARfunc`...) are global attributes. Values are stored in single precision (as computed by the Fortran programs) and compressed.
@@ -123,7 +157,7 @@ The base files are copied to `TmatParam_{band}{hydrometeor}_nameOfMyNewConf` (ke
 | :---: | --- | :---: | --- |
 |`canting`|Turn on/off the oscillation of the particle|all hydrometeors|<ul><li>`nocant`= no canting</li><li>`orient`= canting by averaging the scattering over the orientations of the particles (Gaussian distribution of the axis around the vertical, of standard deviation `sigbeta`, uniform azimuth), valid at any elevation (recommended)</li><li>`analyt`= canting based on the analytical solutions of Ryzhkov et al. 2011, eq. 20: only valid at low elevation (a warning is printed above 10°)</li></ul>|
 |`sigbeta`|Standard deviation of the canting angle.<br>If canting is turned off, this parameter will have no effect|all hydrometeors|Any float value (in degree)|
-|`DIEL`|Complex dielectric function|all hydrometeors|<ul><li>Only applicable for `rr` :</li><ul><li>`Liebe91` [Liebe et al. (1991)](https://doi.org/10.1007/BF01008897)</li></ul><li>Applicable for `ss`, `gg`, `ii`, `hh` :</li><ul><li>`RY19dry` [Ryzhkov et al. (2019)](https://doi.org/10.1007/978-3-030-05093-1_4)</li></ul><li>Applicable for wet hydrometeors (`wg`, `wh`) :</li><ul><li>`LBwetgr` [Le Bastard (2019)](https://theses.hal.science/tel-04169882v1)</li></ul><li>Applicable for all hydrometeors :</li><ul><li>`MGwMA08` [Matrosov (2008)](https://doi.org/10.1109/TGRS.2008.915757) using the Maxwell Garnett weighted rule</li></ul></ul>|
+|`DIEL`|Complex dielectric function|all hydrometeors|<ul><li>Only applicable for `rr` :</li><ul><li>`Liebe91` [Liebe et al. (1991)](https://doi.org/10.1007/BF01008897)</li></ul><li>Applicable for `ss`, `gg`, `ii`, `hh` :</li><ul><li>`RY19dry` [Ryzhkov et al. (2019)](https://doi.org/10.1007/978-3-030-05093-1_4)</li></ul><li>Applicable for wet hydrometeors (`wg`, `wh`) :</li><ul><li>`LBwetgr` [Le Bastard (2019)](https://theses.hal.science/tel-04169882v1)</li></ul><li>Applicable for melting snow (`ws`) :</li><ul><li>`RY11ws` [Ryzhkov et al. (2011)](https://doi.org/10.1175/2010JAMC2363.1), eqs. 4-10</li></ul><li>Applicable for all hydrometeors :</li><ul><li>`MGwMA08` [Matrosov (2008)](https://doi.org/10.1109/TGRS.2008.915757) using the Maxwell Garnett weighted rule</li></ul></ul>|
 |`ARfunc`| Axis ratio function |all hydrometeors|<ul><li>Only applicable for `rr`:</li> <ul><li>`BR02` [Brandes et al. (2002)](https://doi.org/10.1175/1520-0450(2002)041%3C0674:EIREWA%3E2.0.CO;2)</li></ul><li>Only applicable for `ss`:</li><ul><li>`AUds` [Augros et al. (2016)](https://doi.org/10.1002/qj.2572)</li></ul><li>Applicable for `gg` and `hh` :</li> <ul><li>`RYdg` [Ryzhkov et al. (2011)](https://doi.org/10.1175/2010JAMC2363.1)</li></ul><li>Applicable for wet hydrometeors (`wg`, `wh`) :</li><ul><li>`RYwg` [Ryzhkov et al. (2011)](https://doi.org/10.1175/2010JAMC2363.1)</li></ul><li>Applicable for all hydrometeors :</li> <ul><li>`CNST` constant axis ratio</li></ul></ul>|
 |`ARcnst`| Axis ratio value |all hydrometeors|Any float value (no unit)|
 |`DSTYfunc`|Density function|all hydrometeors|<ul><li>Only applicable for `ss` :<ul><li>`ZA05`= [Zawadzki et al. (2005)](https://doi.org/10.1175/JAS3563.1) --> the density formula is multiplied by `Frim` </li> <li>`BR07`= [Brandes et al. (2007)](https://doi.org/10.1175/JAM2489.1) climatological relationship</li> <li>`LS15`= [Leinonen and Szyrmer (2015)](https://doi.org/10.1002/2015EA000102) --> the selection of their density model (A or B) is based on `Frim` parameter. </li></ul></li><li>Applicable for all hydrometeors :<ul><li>`RHOX`= classic density calculation (mass/volume)</li></ul></li></ul>|
@@ -155,7 +189,8 @@ The particle size distributions (PSD) of the tables are those of the microphysic
 | `Xj`, `Cj` | N<sub>0</sub> = C λ<sup>x</sup> of the 1-moment species (for the cloud water, N = C) | `XCXS`, `XCCS` |
 | `ccj`, `ddj` | fall speed v = c D<sup>d</sup>, used for the melting species (`ws`, `wg`, `wh`) | `XCS`, `XDS` |
 
-Files: `ICE3` and `LIMA` (default options of PHYEX), `ICJW` and `LIMC` (snow PSD of Wurtz et al. 2023, `LSNOW_T`
+Files: `ICE3` and `LIMA` (default options of PHYEX), `LIMA_2M` (2-moment snow, graupel and hail of LIMA: the
+lines of these species with the shape parameters of `NMOM_S`, `NMOM_G`, `NMOM_H` = 2), `ICJW` and `LIMC` (snow PSD of Wurtz et al. 2023, `LSNOW_T`
 in PHYEX), `F7ML` and `F7TR` (ICE3 with the snow PSD of Field et al. 2007). The concentration of the 2-moment
 species (pristine ice, and rain and cloud water of LIMA) is that of the model, so `Xj` and `Cj` are not used for
 them. The nucleation constants of the ICE3 pristine ice are in `operadar/microphysics/ice_concentration.py`.
@@ -163,8 +198,12 @@ them. The nucleation constants of the ICE3 pristine ice are in `operadar/microph
 **PHYEX options supported**: the tables correspond to the default options of PHYEX, which are those of
 AROME-France: `CPRISTINE_ICE = 'PLAT'` (ICE3) and `CPRISTINE_ICE_LIMA = 'PLAT'`, `LCRYSTAL_SHAPE = .FALSE.`,
 `LICE3 = .FALSE.` (LIMA), `LICE_T = .FALSE.`, `XFRMIN_NAM(16:17) = 0`, 1-moment snow, graupel and hail in LIMA;
-`LSNOW_T = .TRUE.` with `snow_psd = 'W23'`. Other crystal habits, ICE-T and the 2-moment snow, graupel and hail of
-LIMA (`NMOM_S`, `NMOM_G`, `NMOM_H` = 2: ν = 2, 2 and 5) need other constants and tables. LIMA has one cloud droplet
+`LSNOW_T = .TRUE.` with `snow_psd = 'W23'`; the 2-moment snow, graupel and hail of LIMA (`NMOM_S`, `NMOM_G`,
+`NMOM_H` = 2: α = 1, ν = 2, 2 and 5; with `LSNOW_T` the snow keeps the W23 shape, α = 1, ν = 1.3) with the tables of
+`--lima-2m`. With `LCRYSTAL_SHAPE = .TRUE.` (several ice habits, concentrations `CICE`, `CICE2`, `CICE3`, `CICE4`)
+operadar adds the concentrations of the habits and computes all the ice with the plate table of the scheme, with a
+warning: the mass-size relation and the shape of each habit are not taken into account. ICE-T needs other constants
+and tables. LIMA has one cloud droplet
 PSD over land and sea (α = 3, ν = 1): operadar uses the `cs` tables for LIMA whatever `cloud_water_over`.
 
 **Checking the constants against PHYEX**: `tables_generator/tools/check_phyex.py` reads the PHYEX source files

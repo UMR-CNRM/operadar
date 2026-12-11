@@ -703,7 +703,7 @@ C ============================================================================
 ! INPUT: ARfunc, ARcnst, D, Fw, aj, bj, RHOLW, RHOI
 ! OUTPUT: AR, Dm, RHOP, Deqr
 
-! ARfunc options: BR02, CNST, RYdg, RYwg
+! ARfunc options: BR02, CNST, RYdg, RYwg, RYws
 ! AR=f(ARfunc,ARcnst,D) axis ratio
 ! Dm=f(D,AR) max diameter
 ! RHOP=f(aj,bj,D,Dm) density of dry snow, graupel, or hail (or RHOLW)
@@ -715,18 +715,29 @@ C ============================================================================
 !   * estimation of riming factor (from snow content + cloud water content ?)
 !   * implement new density functions for snow (Brandes 2007 ?)
 
-      ! ===== SPECIAL CASE : wet graupel / hail ===== !
+      ! ===== SPECIAL CASE : wet graupel / hail (RYwg), wet snow (RYws) ===== !
       ! Axis ratio wet graupel hail Ryzhkov 2011, 2019 4.33 p85
-      IF (ARfunc .EQ. "RYwg") THEN
-        CALL AR_RY11dryg(D,ARcnst,ARdg)
-        AR=ARdg             ! AR initial (dry graupel) 
+      ! Wet snow (Ryzhkov et al. 2011): dry snow with the constant axis ratio ARcnst (as the CNST dry snow
+      ! tables) and the density of the m-D relation of snow; the melted water does not soak the snowflake:
+      ! volume (1-Fw) m / RHOP + Fw m / RHOLW (eq 10 of Ryzhkov et al. 2011), axis ratio changing linearly
+      ! with Fw from ARcnst to the axis ratio of the equivalent raindrop (eq 14, AR_WETSNOW), permittivity
+      ! of DIEL RY11ws (eq 4-10)
+      IF ((ARfunc .EQ. "RYwg") .OR. (ARfunc .EQ. "RYws")) THEN
+        IF (ARfunc .EQ. "RYws") THEN
+          ARdg=ARcnst
+        ELSE
+          CALL AR_RY11dryg(D,ARcnst,ARdg)
+        ENDIF
+        AR=ARdg             ! AR initial (dry graupel or snow) 
         Dm=D*(AR**(-1.0/3.))   ! Dm        
         CALL QRHOX(aj,bj,D,Dm,P,RHOP)  ! RHOP
         RHOP=MIN(RHOP,RHOI) ! m(D) law can give rho > solid ice for small D
 
         ! Max mass water fraction before a shell is forming (all cavities are filled)          
         Fw_lim=(1/RHOI-1/RHOP)/(1/RHOI-1/RHOP-1/RHOLW) ! eq 19 doc ou 4.4 PhD Le Bastard
-        IF (Fw .LT. Fw_lim) THEN
+        IF (ARfunc .EQ. "RYws") THEN
+          Deq=(((1-Fw)+Fw*RHOP/RHOLW)**(1.0/3.))*D ! eq 10 Ryzhkov 2011
+        ELSE IF (Fw .LT. Fw_lim) THEN
           Deq=((1-Fw)**(1.0/3.))*D ! eq 16 doc => Deq
         ELSE
           Deq=((RHOP*((1-Fw)/RHOI+Fw/RHOLW))**(1.0/3))*D ! eq 21 doc => Deq
@@ -737,7 +748,10 @@ C ============================================================================
         ! Axis ratio of equivalent raindrop diameter
         CALL AR_BRANDES(Deqr,ARr)
 
-        IF (Fw .GT. 0) THEN
+        IF ((Fw .GT. 0) .AND. (ARfunc .EQ. "RYws")) THEN
+          CALL AR_WETSNOW(Fw,ARdg,ARr,ARwg)
+          AR=ARwg ! AR
+        ELSE IF (Fw .GT. 0) THEN
           CALL AR_RY11wetg(Fw,ARdg,ARr,ARwg)
           AR=ARwg ! AR
         ENDIF
@@ -822,7 +836,7 @@ C ========================================================================
 ! INPUT: LAM, LIGHTSPEED,DIEL
 ! OUTPUT: EPSX
 
-! DIEL options: Liebe91, RY19dry, LBwetgr, MGwMA08
+! DIEL options: Liebe91, RY19dry, LBwetgr, MGwMA08, RY11ws
 
       FREQ=(LIGHTSPEED*1D3)/LAM !LIGHTSPEED en mm/s
       CALL QEPSW(Tk,FREQ,EPSW)
@@ -847,6 +861,11 @@ C ========================================================================
       !    WRITE(0,*) 'P,RHOI,RHOP,RHOLW,D,Deq,Fw,EPSW,EPSI,EPSA,EPSX'  
       !     WRITE(0,*) P,RHOI,RHOP,RHOLW,D,Deq,Fw,EPSW,EPSI,EPSA,EPSX
           
+      ELSE IF (DIEL .EQ. "RY11ws") THEN
+          CALL QEPSXdry(EPSI,EPSA,RHOP,RHOI,EPSXd)
+          CALL VolWaterFraction(RHOP,RHOLW,Fw,FVW)
+          CALL QEPSX_WetSnow_RY11(EPSXd,EPSW,FVW,EPSX)
+
       ELSE IF (DIEL .EQ. "MGwMA08") THEN
           CALL QEPSXdry(EPSI,EPSA,RHOP,RHOI,EPSXd)
           CALL VolWaterFraction(RHOP,RHOLW,Fw,FVW) ! was never computed
@@ -1552,6 +1571,23 @@ C     ###################################
       RETURN
       END
       !END FUNCTION AR_RY11wetg
+
+      SUBROUTINE AR_WETSNOW(Fw,ARs,ARr,ARws)
+C     ###################################
+      ! Melting snow axis ratio: linear change with the liquid water fraction from the axis ratio of
+      ! dry snow to the axis ratio of the equivalent raindrop (same form as the width of the canting
+      ! angle distribution of melting particles, CANTING_RY11wetg)
+      ! in : Fw= liquid water fraction
+      !      ARs, ARr = axis ratios of dry snow and rain 
+      ! out: ARws = axis ratio of partially melted snow
+      
+      REAL*8 Fw,ARs,ARr,ARws
+
+      ARws=ARs+Fw*(ARr-ARs)
+
+      RETURN
+      END
+      !END SUBROUTINE AR_WETSNOW
       
 
 C ============================================================================
@@ -1836,6 +1872,32 @@ C     ###################################
       RETURN
       END
       !END FUNCTION QEPSX_MAX_GAR
+
+
+C     ###################################
+      SUBROUTINE QEPSX_WetSnow_RY11(EPSS,EPSW,FVW,EPSX)
+C     ###################################
+      ! Permittivity of melting snow, Ryzhkov et al. (2011) eq 6-9: Maxwell Garnett with water inclusions
+      ! in a dry snow matrix (eq 6) and with dry snow inclusions in a water matrix (eq 7), combined with
+      ! the weight TAU = erf(2 (1-FVW)/FVW - 1) (eq 8-9, Meneghini and Liao 1996)
+      COMPLEX*16 EPSS,EPSW !in: dry snow (eq 4), water permittivities
+      REAL*8 FVW !in: volume water fraction (eq 10, VolWaterFraction)
+      COMPLEX*16 EPSX !out: melting snow permittivity
+      REAL*8 TAU
+      COMPLEX*16 EPS1,EPS2
+
+      CALL QEPSX_MaxGar(EPSS,EPSW,FVW,EPS1)
+      CALL QEPSX_MaxGar(EPSW,EPSS,1-FVW,EPS2)
+      IF (FVW .GT. 0.01) THEN
+        TAU=ERF(2*(1-FVW)/FVW-1)
+      ELSE
+        TAU=1
+      ENDIF
+      EPSX=0.5*((1+TAU)*EPS1+(1-TAU)*EPS2)
+
+      RETURN
+      END
+      ! END SUBROUTINE QEPSX_WetSnow_RY11
 
 
 C     ###################################     

@@ -79,6 +79,25 @@ def test_mass_levels_are_between_the_flux_levels():
     assert np.allclose(alt, [50., 200., 400.])
 
 
+def test_profile_two_moment_concentrations_and_ice_habits(tmp_path, profiles_file):
+    """LIMA 2-moment snow (CSNOW, kg-1) and multi-habit ice (CICE + CICE2) along the profiles."""
+    import shutil
+    path = tmp_path / "LIMA.1.SEG01.000.nc"
+    shutil.copy(profiles_file, path)
+    with netCDF4.Dataset(path, "a") as d:
+        for name in PROFILERS:
+            vp = d["Profilers"][name]["Vertical_profile"]
+            for var, value in (("CSNOW", 4e4), ("CICE", 1e3), ("CICE2", 2e5)):
+                v = vp.createVariable(var, "f8", ("time_profiler", "level"))
+                v[:] = np.full((NT, NZ), value)
+                v.units = "kg-1"
+    p = profiles_module.read_mesonh_profiles(path, dict(MOMENTS, ss=2, ii=2))
+    for k in range(len(PROFILERS)):
+        rho = profile_fields(k)[1]['Rhod'][0]
+        assert np.allclose(p.Nc['ss'][:, k, 0], 4e4 * rho)
+        assert np.allclose(p.Nc['ii'][:, k, 0], (1e3 + 2e5) * rho)
+
+
 def test_profiles_are_read_for_every_profiler_and_time(profiles_file):
     p = profiles_module.read_mesonh_profiles(profiles_file, MOMENTS)
     assert p.names == list(PROFILERS)

@@ -38,12 +38,14 @@ Option & Default & Description \\
   Reads the tables \code{TmatCoefInt_<ICE3 or LIMA>-<snow_psd>_1M_<band>ss}. Section~\ref{sec:snow}.}
 \option{hydrometeors_moments}{required}{Number of moments of each hydrometeor, e.g.\
   \code{{'cc':1,'rr':1,'ss':1,'gg':1,'ii':1,'wg':1}}; add \code{'hh':1,'wh':1} for hail and wet hail (L to X
-  bands); LIMA 2 moments: \code{'cc':2,'rr':2,'ii':2}.}
+  bands); LIMA 2 moments: \code{'cc':2,'rr':2,'ii':2}; LIMA full 2-moment (\code{NMOM_S}, \code{NMOM_G},
+  \code{NMOM_H} = 2): also \code{'ss':2,'gg':2,'hh':2} and the melting species \code{'wg':2,'wh':2}, which take
+  the concentration of their dry species (tables of \code{generate_tables.sh --lima-2m}).}
 \option{cloud_water_over}{required}{\code{'land'} or \code{'sea'}: cloud water tables \code{cl} or \code{cs}
   (ICE3). LIMA has one droplet size distribution: always the \code{cs} tables.}
 \option{mixed_phase_parametrization}{required}{\code{'Fw_posg'} (graupel and hail of the mixed phase moved to wet
-  graupel and wet hail) or \code{'Fw_pos'} (rain also moved); \code{'T_pos'} is not available
-  (section~\ref{sec:computed}).}
+  graupel and wet hail), \code{'Fw_pos'} (rain also moved) or \code{'T_pos'} (as the operational AROME operator,
+  Caumont et al. 2006: wet graupel and snow at $T > 0$\,°C only, $F_w = 0.15$; section~\ref{sec:computed}).}
 \option{pristine_ice_concentration}{'ICE3'}{Concentration of the 1-moment pristine ice (ICE3, ICJW): \code{'ICE3'}
   (\code{CIT} of the model file, or 528\,m$^{-3}$ where there is none, e.g.\ AROME: ICE3 nucleation at ice
   saturation), \code{'Meyers_wsat'} (ICE3 nucleation of Meyers et al.\ 1992 at water saturation: 1000\,m$^{-3}$ at

@@ -32,7 +32,9 @@ by `tests/test_docs.py`.
   At Ka and W bands they do not represent well the backscattering of large snowflakes; snow tables based on
   aggregate models are being evaluated and will be released later.
 
-## Known limitation
+## Bright band as in AROME
 
-`mixed_phase_parametrization='T_pos'` is not available: in the current code, its wet graupel is a copy of the graupel
-content, so the graupel is counted twice. Use `'Fw_posg'` (recommended) or `'Fw_pos'`.
+`mixed_phase_parametrization='T_pos'` reproduces the bright band of the operational AROME reflectivity
+operator and of the Meso-NH radar simulator (Caumont et al. 2006): wet graupel at positive temperatures only,
+with a fixed liquid water fraction. It is meant for comparisons with these operators; `'Fw_posg'` remains the
+recommended option (melting where rain and graupel coexist, Fw from their contents).

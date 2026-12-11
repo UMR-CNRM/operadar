@@ -15,8 +15,10 @@ Both have 3 header lines: parameter names, parameter values, column names.
 generate_tables.sh converts them to NetCDF (same name + '.nc') and deletes the text files.
 In the NetCDF file each column is a variable on the regular grid of the table:
   * TmatCoefDiff: dims (Tc, ELEV, Fw, D)
-  * TmatCoefInt : dims (Tc, ELEV, Fw, M) for 1-moment species and (Tc, ELEV, N, M) for 2-moment species
-    (and pristine ice, whose third parameter is a concentration), M in kg/m3, N in m-3.
+  * TmatCoefInt : dims (Tc, ELEV, Fw, M) for 1-moment species, M in kg/m3, and (Tc, ELEV, Fw, Mmean) for
+    2-moment species and pristine ice (attribute layout = per_particle): coefficients of one particle per m3
+    as a function of the mean mass Mmean = M/N (kg). The 2-moment tables made before 12/2026 (and by TmatInt)
+    have dims (Tc, ELEV, N, M), N in m-3.
 The header parameters (Tcmin, ELEVstep, expMmax, LAM, canting, ...) are global attributes, and the three
 original header lines are kept (attributes header_line1/2/3) so that a text file can be written back
 (needed by TmatInt, which reads TmatCoefDiff text files).
@@ -230,7 +232,7 @@ def read_table_columns(path: str, columns: list[str] | None = None, inf_to_nan: 
     if is_netcdf(path):
         import xarray as xr
         with xr.open_dataset(path) as ds:
-            dims = [d for d in ("Tc", "ELEV", "Fw", "N", "D", "M") if d in ds.dims]
+            dims = [d for d in ("Tc", "ELEV", "Fw", "N", "D", "M", "Mmean") if d in ds.dims]
             if columns is None:
                 columns = ds.attrs["columns"].split()
             grid_alias = {"P3": dims[2]}

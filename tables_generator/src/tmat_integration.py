@@ -38,6 +38,22 @@ usage:
                                [--tc FIRST LAST] [--out FILE.nc]
 TABLE_FOLDER is a folder of tables_generator/tables/ (or a path), SCHEME is ICE3, LIMA, or the TmatInt names
 ICJW / LIMC (= ICE3 / LIMA with snow_psd W23), MOMENT is 1M or 2M (pristine ice is always 2-moment).
+
+2-moment tables: rain, cloud water and pristine ice, and for LIMA snow, graupel and hail and their melting
+species (LIMA with NMOM_S, NMOM_G, NMOM_H = 2). The PSD shape parameters of PHYEX change with the number of moments
+(alpha, nu of param/LIMA_2M_constants.txt instead of param/LIMA_constants.txt for ss, gg, hh, ws, wg, wh); with the
+W23 snow PSD (LSNOW_T) the 2-moment snow PSD keeps nu = 1.3 and its slope parameter comes from the concentration.
+
+Layout of the tables:
+  1 moment : dims (Tc, ELEV, Fw, M), coefficients of the content M (kg m-3); Fw has one value (0) for the dry
+             species.
+  2 moments: dims (Tc, ELEV, Fw, Mmean), coefficients of ONE particle per m3 (attribute layout = per_particle),
+             as a function of the mean mass of the particles Mmean = M / N (kg). For a PSD of fixed shape (alpha,
+             nu), the PSD only depends on M / N up to the factor N, so the coefficients of (M, N) are N times
+             those of one particle of mean mass M / N: operadar interpolates at M / N and multiplies by N. The
+             tables are as small and as fast to make as the 1-moment tables, with a true Fw axis for the melting
+             species. (Before 12/2026 the 2-moment tables had a concentration axis of 91 values instead of the Fw
+             axis: 91 times larger for the same information, and no 2-moment melting species.)
 """
 from __future__ import annotations
 
@@ -55,9 +71,11 @@ HERE = Path(__file__).resolve().parent
 PARAM = HERE.parent / "param"
 TABLES = HERE.parent / "tables"
 
-# content M (kg m-3) and concentration (m-3) grids of the integrated tables (as TmatInt)
+# content M (kg m-3) grid of the 1-moment tables (as TmatInt), also the content threshold of operadar
 EXPM = (-7.0, 0.02, -1.5)
-EXPCC = (0.0, 0.1, 9.0)
+# 2-moment tables: grid of log10 of the mean mass M / N (kg), step EXPMMEAN_STEP, from the mass of a particle of
+# the smallest diameter of the table divided by 10 to the mass of a particle of the largest diameter
+EXPMMEAN_STEP = 0.02
 MUMAX = 15.0
 
 SCHEMES = ("ICE3", "LIMA")
@@ -65,6 +83,7 @@ SNOW_PSDS = ("W23", "F07ML", "F07TR")
 LEGACY_SCHEMES = {"ICJW": ("ICE3", "W23"), "LIMC": ("LIMA", "W23"),
                   "F7ML": ("ICE3", "F07ML"), "F7TR": ("ICE3", "F07TR")}
 SNOW_TYPES = ("ss", "ws")
+WET_TYPES = ("ws", "wg", "wh")
 W23_NU = 1.3  # shape parameter of the Wurtz et al. (2023) snow PSD (ICJW/LIMC_constants.txt)
 
 VARS = ("sighh", "sigvv", "kdp", "Ah", "Av", "sighhR", "sigvvR", "kdpR", "AhR", "AvR")
@@ -96,9 +115,7 @@ def table_micro_name(scheme: str, snow_psd: str | None, typeh: str) -> str:
     return f"{scheme}-{snow_psd}" if (snow_psd and typeh in SNOW_TYPES) else scheme
 
 
-def read_constants(scheme: str, typeh: str) -> dict:
-    """PSD constants a, b, alpha, nu, x, C, c, d of one species (param/<scheme>_constants.txt)."""
-    path = PARAM / f"{scheme}_constants.txt"
+def _read_constants_file(path: Path, typeh: str) -> dict | None:
     names = ("a", "b", "alpha", "nu", "x", "C", "cc", "dd")
     with open(path) as f:
         next(f)
@@ -106,7 +123,38 @@ def read_constants(scheme: str, typeh: str) -> dict:
             w = line.split()
             if w and w[0] == typeh:
                 return dict(zip(names, map(float, w[1:9])))
-    raise ValueError(f"type {typeh} not found in {path}")
+    return None
+
+
+def read_constants(scheme: str, typeh: str, nmoments: int = 1) -> dict:
+    """PSD constants a, b, alpha, nu, x, C, c, d of one species: param/<scheme>_constants.txt, or, for a
+    2-moment species listed in param/<scheme>_2M_constants.txt, the constants of that file (PHYEX changes
+    alpha and nu with the number of moments, e.g. NMOM_S = 2 in LIMA)."""
+    if nmoments == 2:
+        path2 = PARAM / f"{scheme}_2M_constants.txt"
+        if path2.exists():
+            k = _read_constants_file(path2, typeh)
+            if k is not None:
+                return k
+    path = PARAM / f"{scheme}_constants.txt"
+    k = _read_constants_file(path, typeh)
+    if k is None:
+        raise ValueError(f"type {typeh} not found in {path}")
+    return k
+
+
+TWO_MOMENT_TYPES = {"ICE3": ("ii",), "LIMA": ("cl", "cs", "rr", "ii", "ss", "gg", "hh", "ws", "wg", "wh")}
+
+
+def check_moment(scheme: str, snow_psd: str | None, typeh: str, nmoments: int) -> None:
+    """Stop if no 2-moment PSD of this scheme exists for this type (or with this snow PSD option)."""
+    if nmoments != 2 or typeh == "ii":
+        return
+    if typeh not in TWO_MOMENT_TYPES[scheme]:
+        raise ValueError(f"{typeh}: {scheme} has no 2-moment {typeh} (2-moment types: {TWO_MOMENT_TYPES[scheme]})")
+    if typeh in SNOW_TYPES and snow_psd in ("F07ML", "F07TR"):
+        raise ValueError(f"snow PSD {snow_psd}: 1-moment only (Field et al. 2007 diagnose the PSD from the "
+                         "content and temperature)")
 
 
 # ----------------------------------------------------------------------------------------------------------
@@ -146,7 +194,11 @@ def psd(M, D, Tk, scheme, snow_psd, P3, typeh, k, nmoments):
         else:
             phi = 152.0 * np.exp(-12.4 * x) + 3.28 * x ** (-0.78) * np.exp(-1.94 * x)
         return phi * M2 ** 4 / M3 ** 3
-    if snow and snow_psd == "W23":
+    if snow and snow_psd == "W23" and nmoments == 2:
+        # LSNOW_T with NMOM_S = 2 (LIMA): generalized gamma PSD with nu = 1.3, slope parameter from N and M
+        k = dict(k, nu=W23_NU)
+        n0, lamb = _gamma_n0_lambda_2m(M, P3, k)
+    elif snow and snow_psd == "W23":
         # Wurtz et al. (2023), eqs 6 and 8, and eq III.7 of the PhD of J. Wurtz
         k = dict(k, nu=W23_NU)
         nu, al = k["nu"], k["alpha"]
@@ -217,6 +269,15 @@ def _bounds(x):
     return inf, sup
 
 
+def mean_mass_grid(k, d_mm):
+    """Grid of the mean mass M / N (kg) of a 2-moment table: from a Dmin^b / 10 to a Dmax^b (D range of the
+    single-particle table d_mm, in mm), log10 step EXPMMEAN_STEP."""
+    lo = np.floor((np.log10(k["a"] * (d_mm.min() * 1e-3) ** k["b"]) - 1) / EXPMMEAN_STEP) * EXPMMEAN_STEP
+    hi = np.ceil(np.log10(k["a"] * (d_mm.max() * 1e-3) ** k["b"]) / EXPMMEAN_STEP) * EXPMMEAN_STEP
+    n = int(round((hi - lo) / EXPMMEAN_STEP)) + 1
+    return (round(lo, 2), EXPMMEAN_STEP, round(lo + (n - 1) * EXPMMEAN_STEP, 2)), 10.0 ** (lo + np.arange(n) * EXPMMEAN_STEP)
+
+
 class Integrator:
     """Integration of one TmatCoefDiff table: see integrate_block."""
 
@@ -226,8 +287,9 @@ class Integrator:
         self.scheme, self.snow_psd = resolve_scheme(scheme, snow_psd)
         self.typeh = typeh
         self.nmoments = 2 if typeh == "ii" else {"1M": 1, "2M": 2}[moment]
+        check_moment(self.scheme, self.snow_psd if typeh in SNOW_TYPES else None, typeh, self.nmoments)
         self.moment = moment
-        self.k = read_constants(self.scheme, typeh)
+        self.k = read_constants(self.scheme, typeh, self.nmoments)
         self.k_rr = read_constants(self.scheme, "rr")
         self.diff_nc = str(diff_nc)
         with xr.open_dataset(diff_nc) as ds:
@@ -237,6 +299,7 @@ class Integrator:
             self.tc = ds.Tc.values.astype(float)
             self.elev = ds.ELEV.values.astype(float)
             self.fw_table = ds.Fw.values.astype(float)
+            d_mm = ds.D.values.astype(float)
         a = self.attrs
         self.lam_m = float(a["LAM"]) * 1e-3
         self.K2 = conventional_K2(float(a["LAM"]))
@@ -245,22 +308,24 @@ class Integrator:
         self.nTc, self.nELEV, self.nFw = n("Tc"), n("ELEV"), n("Fw")
         self.Tcs = a["Tcmin"] + np.arange(self.nTc) * a["Tcstep"]
         self.ELEVs = a["ELEVmin"] + np.arange(self.nELEV) * a["ELEVstep"]
-        self.M = 10.0 ** (EXPM[0] + np.arange(int(round((EXPM[2] - EXPM[0]) / EXPM[1])) + 1) * EXPM[1])
+        if self.nmoments == 2 and typeh not in WET_TYPES:
+            self.nFw = 1                # dry species: the coefficients of the first Fw of the table (0)
+        self.Fw = a["Fwmin"] + np.arange(self.nFw) * a["Fwstep"]
+        self.idFw = np.arange(self.nFw)
         if self.nmoments == 2:
-            ncc = int(round((EXPCC[2] - EXPCC[0]) / EXPCC[1])) + 1
-            self.P3 = 10.0 ** (EXPCC[0] + np.arange(ncc) * EXPCC[1])
-            self.idFw = np.zeros(ncc, dtype=int)
-            self.Fw = np.full(ncc, a["Fwmin"])
-            self.p3_name = "N"
+            # coefficients of one particle per m3 (N = 1) as a function of the mean mass M / N
+            self.expmmean, self.M = mean_mass_grid(self.k, d_mm)
+            self.P3 = np.ones(self.nFw)
+            self.m_name = "Mmean"
         else:
-            self.P3 = a["Fwmin"] + np.arange(self.nFw) * a["Fwstep"]
-            self.idFw = np.arange(self.nFw)
-            self.Fw = self.P3.copy()
-            self.p3_name = "Fw"
+            self.expmmean = None
+            self.M = 10.0 ** (EXPM[0] + np.arange(int(round((EXPM[2] - EXPM[0]) / EXPM[1])) + 1) * EXPM[1])
+            self.P3 = self.Fw.copy()
+            self.m_name = "M"
 
     # --- one block of temperatures ---
     def integrate_block(self, idtc_list):
-        """Integrated variables for the temperature indexes idtc_list: dict of arrays (nTc_block, nELEV, nP3, nM)."""
+        """Integrated variables for the temperature indexes idtc_list: dict of arrays (nTc_block, nELEV, nFw, nM)."""
         import xarray as xr
 
         cols = ["Dm", "Deqm", "Deqr", "Deqrm", "REdeltaco", "IMdeltaco", "REdeltacoR", "IMdeltacoR", *VARS]
@@ -270,7 +335,7 @@ class Integrator:
         Fw = self.Fw[:, None, None]                     # (nP3, 1, 1)
         P3 = self.P3[:, None, None]
         k, kr = self.k, self.k_rr
-        wet = self.typeh in ("wg", "ws")
+        wet = self.typeh in ("wg", "ws")   # as TmatInt: wh is integrated with the PSD of hail (step 2)
         pi6 = 1000 * np.pi / 6
         with xr.open_dataset(self.diff_nc) as ds:
             for ib, itc in enumerate(idtc_list):
@@ -329,19 +394,21 @@ class Integrator:
                         res = {v: np.sum(g[v] * w, axis=-1) for v in VARS}
                         for v in ("REdeltaco", "IMdeltaco", "REdeltacoR", "IMdeltacoR"):
                             res[v] = np.sum(g[v] * w, axis=-1)
-                    bad = np.isnan(res["sighh"])
-                    for v in res:
-                        res[v] = np.where(bad, 0.0, res[v])
-                    zhh, zdr, rhohv = compute_varpol(res["sighh"], res["sigvv"], rc,
-                                                     res["REdeltaco"] + 1j * res["IMdeltaco"])
-                    zhhR, zdrR, rhohvR = compute_varpol(res["sighhR"], res["sigvvR"], rc,
-                                                        res["REdeltacoR"] + 1j * res["IMdeltacoR"])
-                    res.update(RR=RR, zhh=zhh, zdr=zdr, rhohv=rhohv, zhhR=zhhR, zdrR=zdrR, rhohvR=rhohvR,
-                               Mfrac=mfrac[..., 0])
-                    for v in out:
-                        out[v][ib, ie] = res[v]
+                    self._store(out, ib, ie, res, RR, mfrac[..., 0], rc)
         return out
 
+    @staticmethod
+    def _store(out, ib, ie, res, RR, mfrac, rc):
+        """Radar variables from the integrated coefficients res, stored with RR and Mfrac in out[.][ib, ie]."""
+        bad = np.isnan(res["sighh"])
+        for v in res:
+            res[v] = np.where(bad, 0.0, res[v])
+        zhh, zdr, rhohv = compute_varpol(res["sighh"], res["sigvv"], rc, res["REdeltaco"] + 1j * res["IMdeltaco"])
+        zhhR, zdrR, rhohvR = compute_varpol(res["sighhR"], res["sigvvR"], rc,
+                                            res["REdeltacoR"] + 1j * res["IMdeltacoR"])
+        res.update(RR=RR, zhh=zhh, zdr=zdr, rhohv=rhohv, zhhR=zhhR, zdrR=zdrR, rhohvR=rhohvR, Mfrac=mfrac)
+        for v in out:
+            out[v][ib, ie] = res[v]
 
 def _run_block(args):
     integrator, idtc = args
@@ -390,36 +457,46 @@ def integrate(diff_nc, typeh, scheme, moment, out_nc, snow_psd=None, tc_range=No
     for v in OUT_COLUMNS[4:]:
         arr = np.stack([res[i][v] for i in idtc])
         if not full_precision:
-            arr = round_sig(arr, 4)
+            # dB variables of one particle (2 moments) are very negative (about -120 dB for pristine ice):
+            # 4 significant digits would be 0.1 dB, so they are rounded to 0.001 dB
+            arr = np.round(arr, 3) if (it.nmoments == 2 and v in ("zhh", "zdr", "zhhR", "zdrR")) else round_sig(arr, 4)
         a32 = arr.astype(np.float32)
         lost = ((a32 == 0) & (arr != 0)) | (np.isinf(a32) & np.isfinite(arr))
         values[v] = arr if lost.any() else a32
     a = it.attrs
     micro = table_micro_name(it.scheme, it.snow_psd, typeh)
     coords = {"Tc": np.round(it.Tcs[idtc], 1), "ELEV": np.round(it.ELEVs, 1),
-              it.p3_name: round_sig(it.P3, 3), "M": round_sig(it.M, 4)}
-    dims = ["Tc", "ELEV", it.p3_name, "M"]
+              "Fw": round_sig(it.Fw, 3), it.m_name: round_sig(it.M, 4)}
+    dims = ["Tc", "ELEV", "Fw", it.m_name]
+    second = ("expMmean", it.expmmean) if it.nmoments == 2 else ("expCC", (0.0, 0.1, 9.0))
     head1 = ("micro;canting;SIGBETA;DIEL;ARfunc;ARcnst;DSTYfunc;LAM;Frim;ELEVmin;ELEVstep;ELEVmax;Tcmin;Tcstep;"
-             "Tcmax;expMmin;expMstep;expMmax;expCCmin;expCCstep;expCCmax;Fwmin;Fwstep;Fwmax")
+             f"Tcmax;expMmin;expMstep;expMmax;{second[0]}min;{second[0]}step;{second[0]}max;Fwmin;Fwstep;Fwmax")
     head2 = ";".join([micro, a["canting"], _f(a["SIGBETA"], 4, 1), a["DIEL"], a["ARfunc"], _f(a["ARcnst"], 4, 2),
                       a["DSTYfunc"], _f(a["LAM"], 6, 2), _f(a["Frim"], 5, 1)]
                      + [_f(a[p], 6, 2) for p in ("ELEVmin", "ELEVstep", "ELEVmax", "Tcmin", "Tcstep", "Tcmax")]
-                     + [_f(x, 6, 2) for x in (*EXPM, *EXPCC)]
+                     + [_f(x, 6, 2) for x in (*EXPM, *second[1])]
                      + [_f(a[p], 6, 2) for p in ("Fwmin", "Fwstep", "Fwmax")])
     attrs = {"micro": micro}
     for p in ("canting", "SIGBETA", "DIEL", "ARfunc", "ARcnst", "DSTYfunc", "LAM", "Frim", "ELEVmin", "ELEVstep",
               "ELEVmax", "Tcmin", "Tcstep", "Tcmax"):
         attrs[p] = a[p]
-    attrs.update(expMmin=EXPM[0], expMstep=EXPM[1], expMmax=EXPM[2], expCCmin=EXPCC[0], expCCstep=EXPCC[1],
-                 expCCmax=EXPCC[2], Fwmin=a["Fwmin"], Fwstep=a["Fwstep"], Fwmax=a["Fwmax"],
+    attrs.update(expMmin=EXPM[0], expMstep=EXPM[1], expMmax=EXPM[2], Fwmin=a["Fwmin"], Fwstep=a["Fwstep"],
+                 Fwmax=a["Fwmax"],
                  header_line1=head1, header_line2=head2, header_line3=";".join(OUT_COLUMNS),
                  table_kind="TmatCoefInt", columns=" ".join(OUT_COLUMNS), scheme=it.scheme,
                  snow_psd=str(it.snow_psd) if (it.snow_psd and typeh in SNOW_TYPES) else "none",
                  moments=it.nmoments, source_diff_table=os.path.basename(str(diff_nc)),
                  integration="tmat_integration.py (Python version of TmatInt)",
                  K2=it.K2, K2_convention="zhh, zhhR: radar constant with the conventional |K|^2 of the band")
+    if it.nmoments == 2:
+        attrs.update(layout="per_particle", expMmeanmin=it.expmmean[0], expMmeanstep=it.expmmean[1],
+                     expMmeanmax=it.expmmean[2],
+                     layout_description="coefficients (and RR, zhh, zhhR) of one particle per m3 of mean mass "
+                                        "Mmean = M / N: multiply by N (zdr, rhohv, Mfrac do not depend on N)")
+    else:
+        attrs.update(layout="content", expCCmin=0.0, expCCstep=0.1, expCCmax=9.0)
     ds = xr.Dataset({v: (dims, values[v]) for v in values}, coords=coords, attrs=attrs)
-    units = {"Tc": "degC", "ELEV": "degree", "Fw": "1", "N": "m-3", "M": "kg m-3"}
+    units = {"Tc": "degC", "ELEV": "degree", "Fw": "1", "M": "kg m-3", "Mmean": "kg"}
     for d in dims:
         ds[d].attrs["units"] = units[d]
     enc = {v: {"zlib": True, "complevel": 4, "shuffle": True} for v in values}

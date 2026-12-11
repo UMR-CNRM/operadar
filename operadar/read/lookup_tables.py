@@ -25,6 +25,8 @@ def initialize_table_dictionary(dpol2add:list,
                           'Fwmin', 'Fwstep', 'Fwmax', 
                           'expMmin', 'expMstep', 'expMmax',
                           'expCCmin', 'expCCstep', 'expCCmax',
+                          'expMmeanmin', 'expMmeanstep', 'expMmeanmax',
+                          'layout',
                           ]
     columns_to_loop_over = ['Tc', 'ELEV', 'M', 'Fw', 'N']
     columns_to_retrieve = retrieve_needed_columns(dpol2add=dpol2add,
@@ -90,13 +92,18 @@ LEGACY_SNOW_TABLES = {('ICE3', 'W23'): ['ICJW'], ('LIMA', 'W23'): ['LIMC'],
                       ('LIMA', 'F07ML'): ['F7ML'], ('LIMA', 'F07TR'): ['F7TR']}
 
 
+# snow and melting snow: their tables have the snow PSD option
+SNOW_SPECIES = ('ss', 'ws')
+
+
 def table_micro_names(scheme: str, h: str, snow_psd: str = None) -> List[str]:
     """Names of the scheme in the integrated table names TmatCoefInt_<name>_<n>M_<band><h>, in the order they are
-    looked for.
+    looked for (same names as table_micro_name of tables_generator/src/tmat_integration.py).
 
-    Snow (h = 'ss') with a snow PSD option: <base scheme>-<snow_psd>, e.g. ICE3-F07ML (base scheme ICE3 for ICE3
-    and ICJW, LIMA for LIMA and LIMC: the mass-size relation of snow is the one of the scheme). The snow PSD is
-    snow_psd, or the default one of the scheme (W23 for ICJW and LIMC, none for ICE3 and LIMA):
+    Snow (h = 'ss', and the solid part of 'ws') with a snow PSD option: <base scheme>-<snow_psd>, e.g. ICE3-F07ML
+    (base scheme ICE3 for ICE3 and ICJW, LIMA for LIMA and LIMC: the mass-size relation of snow is the one of
+    the scheme). The snow PSD is snow_psd, or the default one of the scheme (W23 for ICJW and LIMC, none for
+    ICE3 and LIMA):
         None    gamma PSD of the scheme
         'W23'   Wurtz et al. (2023), slope parameter function of the temperature
         'F07ML' Field et al. (2007) mid-latitude, 'F07TR' tropical (as in RTTOV-SCATT)
@@ -106,7 +113,7 @@ def table_micro_names(scheme: str, h: str, snow_psd: str = None) -> List[str]:
     psd = snow_psd if snow_psd is not None else SCHEME_DEFAULT_SNOW_PSD.get(scheme)
     if psd is not None and psd not in SNOW_PSDS:
         raise ValueError(f"snow_psd = {psd!r}: must be None or one of {SNOW_PSDS}")
-    if h == 'ss' and psd is not None:
+    if h in SNOW_SPECIES and psd is not None:
         return [f'{base}-{psd}'] + LEGACY_SNOW_TABLES.get((base, psd), [])
     return list(dict.fromkeys([scheme, base]))
 
@@ -121,6 +128,37 @@ def find_integrated_table(path_table: str, scheme: str, h: str, hfile: str, mome
         except FileNotFoundError:
             pass
     raise FileNotFoundError("Lookup table not found: " + " or ".join(f"{n}(.nc)" for n in names))
+
+
+WET_SPECIES = {'ws': 'ss', 'wg': 'gg', 'wh': 'hh'}
+
+
+def check_moments(moments: Dict[str, int], scheme: str, snow_psd: str = None) -> None:
+    """Stop if the numbers of moments of the configuration have no lookup tables:
+    * snow, graupel and hail are 2-moment only with LIMA (NMOM_S, NMOM_G, NMOM_H = 2), and 2-moment snow only
+      with the gamma PSD of LIMA or the W23 PSD (LSNOW_T), not with the Field et al. (2007) PSDs;
+    * a 2-moment melting species (ws, wg, wh) needs its dry species with 2 moments (it takes its concentration).
+      With a 2-moment dry species and a 1-moment melting species, the melting species uses the 1-moment PSD of
+      the scheme (its concentration is not used): a note is printed."""
+    errors = []
+    for h in ('ss', 'gg', 'hh', 'ws', 'wg', 'wh'):
+        if moments.get(h, 1) == 2 and scheme[0:3] != 'LIM':
+            errors.append(f"{h}: 2 moments only with LIMA (scheme {scheme})")
+    psd = snow_psd if snow_psd is not None else SCHEME_DEFAULT_SNOW_PSD.get(scheme)
+    for h in ('ss', 'ws'):
+        if moments.get(h, 1) == 2 and psd in ('F07ML', 'F07TR'):
+            errors.append(f"{h}: 2 moments not possible with snow_psd = '{psd}' (1-moment PSD)")
+    for w, dry in WET_SPECIES.items():
+        if moments.get(w, 1) == 2 and moments.get(dry, 1) != 2:
+            errors.append(f"{w}: 2 moments need {dry} with 2 moments (the melting species takes the concentration "
+                          f"of {dry}), set '{dry}':2 or '{w}':1")
+    if errors:
+        raise SystemExit("\n/!\\ ERROR /!\\ hydrometeors_moments = " + str(moments) + ":\n    "
+                         + "\n    ".join(errors))
+    for w, dry in WET_SPECIES.items():
+        if moments.get(w, 0) == 1 and moments.get(dry, 1) == 2:
+            print(f"\tNote: {dry} is 2-moment but {w} is 1-moment: {w} is computed with the 1-moment PSD of the "
+                  f"scheme (set '{w}':2 to use the concentration of {dry})")
 
 
 def cloud_water_species(hydrometeor:str,
@@ -200,24 +238,34 @@ def read_and_extract_tables_content(band: str,
 
         if verbose: print("\tReading min/step/max for", h, "in", nomfileCoefInt)
         params = read_table_params(nomfileCoefInt)
+        # layout of the table: 'content' (1 moment, and the 2-moment tables made before 12/2026, whose third axis
+        # is the concentration) or 'per_particle' (2 moments since 12/2026: coefficients of one particle per m3
+        # as a function of the mean mass M/N, see tables_generator/src/tmat_integration.py)
+        params.setdefault('layout', 'content')
+        optional = ('expCCmin', 'expCCstep', 'expCCmax', 'expMmeanmin', 'expMmeanstep', 'expMmeanmax')
         for value in parameters_to_retrieve:
             if value in params:
                 table_dict[value][h] = params[value]
             else:
-                print(f"Warning: Parameter '{value}' not found in header for {h}")
+                if value not in optional:
+                    print(f"Warning: Parameter '{value}' not found in header for {h}")
                 table_dict[value][h] = np.nan
 
         # Only the needed columns are read (NetCDF: only these variables are loaded)
         if verbose: print("\tRetrieving necessary columns in the table for", h)
         to_read = list(dict.fromkeys('P3' if c in ('Fw', 'N') else c for c in columns_to_retrieve))
+        if params['layout'] == 'per_particle':   # no content axis: grid of the mean mass M/N
+            to_read = ['Mmean' if c == 'M' else c for c in to_read]
         columns = read_table_columns(nomfileCoefInt, to_read)  # 'Infinity' values are read as NaN
         # float64 for the computations (products like sighh*sigvv underflow in float32)
         columns = {c: v.astype(np.float64, copy=False) for c, v in columns.items()}
 
         for columnName in columns_to_retrieve:
             # ---- Logic for P3 (Fw or N) ----
-            if columnName == 'Fw' or columnName == 'N':
-                if moments[h] == 1 and h != 'ii':
+            if columnName == 'M' and params['layout'] == 'per_particle':
+                table_dict['M'][h] = columns['Mmean']
+            elif columnName == 'Fw' or columnName == 'N':
+                if moments[h] == 1 and h != 'ii' or params['layout'] == 'per_particle':
                     table_dict['Fw'][h] = columns['P3']
                 else:
                     table_dict['N'][h] = columns['P3']

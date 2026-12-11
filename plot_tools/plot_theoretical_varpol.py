@@ -72,7 +72,7 @@ if __name__ == '__main__':
     parser.add_argument("--CANTING", type=float, nargs='*', default=[],
                         help='Canting angle : provide as many values as wanted. If not provided, will use the value stored in the base configuration.')
     parser.add_argument("--DIEL", type=str, nargs='*', default=[],
-                        help='Dielectric function : Liebe91, RY19dry, LBwetgr, MGwMA08. If not provided, will use the value stored in the base configuration.')
+                        help='Dielectric function : Liebe91, RY19dry, LBwetgr, MGwMA08, RY11ws. If not provided, will use the value stored in the base configuration.')
     parser.add_argument("--combine", type=str, nargs='*', default=[],
                         help='Combine at least 2 parameters together so it appears on plot as one curve : axis_ratio, axis_ratio_func, canting_angle, density_func, riming_fraction, diel_func, liquid_water_fraction')
     
