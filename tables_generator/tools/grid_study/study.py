@@ -2,9 +2,12 @@
 # OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 """Accuracy-vs-cost study of the lookup-table grids (run with the test venv python).
 
-Every experiment builds small tables with the real Tmat/TmatInt (parallel processes),
+Every experiment builds small tables with the real Tmat and tmat_integration.py (parallel processes),
 emulates what operadar does with them (linear interpolation of the linear coefficients
 in Tc, Fw, log10 M) and compares the operadar variables with a finer reference.
+The results in results/ and SUMMARY.md were obtained in 11/2026 with the Fortran TmatInt (removed 12/2026,
+same tables), whose 2-moment tables had a concentration axis N; the 2-moment tables are now per particle
+(axes Fw and mean mass M/N, see tmat_integration.py), so the experiments on the N step no longer apply.
 """
 from __future__ import annotations
 
@@ -19,16 +22,17 @@ import uuid
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-sys.path.insert(0, "/dir/tests/tables_generator")
-from harness import PARAM, PARAM_LAYOUT, Sandbox  # noqa: E402
+REPO = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO / "tests" / "tables_generator"))
+from harness import PARAM, PARAM_LAYOUT, Sandbox, read_coefint  # noqa: E402
 
-BIN = Path(os.environ.get("STUDY_BIN", "/dir/tables_generator/src"))
+BIN = Path(os.environ.get("STUDY_BIN", REPO / "tables_generator" / "src"))  # folder of the compiled Tmat
 WORK = Path(os.environ.get("STUDY_WORK", "/tmp/grid_study_work"))
 TOL = dict(Zh=0.05, Zdr=0.02, rhohv=0.002, Kdp=0.01, Ah=0.01)  # dB, dB, -, relative, relative
 FLOOR = dict(Kdp=1.0, Ah=0.1)  # error = |d|/(|ref|+floor) <= 1%: i.e. 1% or 0.01 deg/km (Kdp), 0.001 dB/km (Ah)
 ZMIN = -40.0  # errors evaluated where the reference Zh (dBZ) is above this value
-COLS = ("Tc", "ELEV", "P3", "M", "sighh", "sigvv", "REdeltaco", "IMdeltaco", "kdp", "Ah", "zhh", "Mfrac")
-MICRO = os.environ.get("STUDY_MICRO", "ICE3")  # microphysics scheme of the TmatInt tables
+COLS = ("Tc", "ELEV", "Fw", "M", "sighh", "sigvv", "REdeltaco", "IMdeltaco", "kdp", "Ah", "zhh", "Mfrac")
+MICRO = os.environ.get("STUDY_MICRO", "ICE3")  # microphysics scheme of the integrated tables
 MFRAC_MIN = 0.99  # cells where the PSD is truncated are excluded from step comparisons
 
 
@@ -44,8 +48,8 @@ def load_default(band, typeh, suffix="David2025AMT"):
 
 
 def _run(job):
-    """Run Tmat + TmatInt for one parameter dict; return {key: values} of the integrated table
-    (rows=None and the error message if Tmat or TmatInt fails)."""
+    """Run Tmat + tmat_integration.py for one parameter dict; return {key: values} of the integrated table
+    (rows=None and the error message if Tmat or the integration fails)."""
     try:
         return _run1(job)
     except Exception as e:
@@ -58,19 +62,15 @@ def _run1(job):
     p = job["param"]
     root = WORK / uuid.uuid4().hex
     try:
-        sb = Sandbox(root, BIN / "Tmat", BIN / "TmatInt")
+        sb = Sandbox(root, BIN / "Tmat")
         t0 = time.time()
         diff = sb.run_tmat(p)
         t1 = time.time()
-        out = sb.run_tmatint(diff, "t", p["type"], p["band"], micro=MICRO, moment=p.get(MICRO, "1M"))
+        out = sb.integrate(diff, "t", p["type"], p["band"], scheme=MICRO, moment=p.get(MICRO, "1M"))
         t2 = time.time()
-        lines = out.read_text().splitlines()
-        names = lines[2].split(";")
-        idx = [names.index(c) for c in COLS]
         rows = {}
-        for l in lines[3:]:
-            v = l.split(";")
-            vals = [float(v[i]) for i in idx]
+        for r in read_coefint(out)[1]:   # M: content, or mean mass M/N of a 2-moment table
+            vals = [r[c] for c in COLS]
             rows[(round(vals[0], 2), round(vals[1], 2), float(f"{vals[2]:.3g}"), float(f"{vals[3]:.4g}"))] = vals[4:]
         return dict(name=job["name"], rows=rows, t_tmat=t1 - t0, t_int=t2 - t1)
     finally:
@@ -117,7 +117,7 @@ def as_derived(rows):
 
 
 def interp_axis(rows, axis, keep):
-    """Emulate a coarser grid along one axis (0 Tc, 2 P3=Fw, 3 M as log10): keep only the values for which
+    """Emulate a coarser grid along one axis (0 Tc, 2 Fw, 3 M as log10): keep only the values for which
     keep(value) is True (value as in the table, not log10) and rebuild the others by linear interpolation of the linear coefficients
     between the neighbouring kept values (what operadar does). Returns derived values at all points."""
     groups = {}

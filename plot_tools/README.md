@@ -9,7 +9,8 @@ optional for `plot_max_over_time.py`). Every command-line script has a help: `py
 
 | Script | What it shows | How it is configured |
 |---|---|---|
-| [`plot_tables_2D.py`](#plot_tables_2dpy-2d-maps-of-the-full-tables) | 2D maps of the full tables (all temperatures, contents, Fw, N) | command line |
+| [`plot_tables_check.py`](#plot_tables_checkpy-verification-report-of-the-tables) | verification report of a set of tables: inventory, automatic checks, 2D maps (one band) or multi-frequency curves | command line |
+| [`plot_tables_2D.py`](#plot_tables_2dpy-2d-maps-of-the-full-tables) | 2D maps of the full tables (all temperatures, contents, Fw, M/N) | command line |
 | [`plot_D_M_varpol_alltypes.py`](#plot_d_m_varpol_alltypespy-all-types-on-one-figure) | curves of all types on one figure, one band | variables at the top of the file |
 | [`plot_D_M_varpol_Rayleigh.py`](#plot_d_m_varpol_rayleighpy-several-bands-t-matrix-and-rayleigh) | one panel per type, several bands, T-matrix vs Rayleigh | variables at the top of the file |
 | [`plot_theoretical_varpol.py`](#plot_theoretical_varpolpy-sensitivity-to-the-table-options) | sensitivity to the table options (axis ratio, density, Fw...) | command line |
@@ -26,12 +27,14 @@ optional for `plot_max_over_time.py`). Every command-line script has a help: `py
 | [`plot_2Dmaps.py`](#plot_2dmapspy-maps-of-operadar-outputs) | maps of the simulated variables at model levels (needs cartopy and epygram) | variables at the top of the file |
 | `draft/` | former scripts, kept for reference (see `draft/README.md`) | |
 
-Tables are read from `../tables_generator/tables/<config>/`, in NetCDF (`<table>.nc`; text tables of older
-versions are still read):
+Tables are read from `../tables_generator/tables/<config>/`, in NetCDF (`<table>.nc`; 1-moment text tables of
+older versions are still read):
 - `TmatCoefDiff_<band><type>`: single-particle values as a function of the diameter D (axis "D" in the scripts);
 - `TmatCoefInt_<micro>_<n>M_<band><type>`: values integrated over the size distribution, as a function of the
-  content M (axis "M"). The third parameter `P3` is Fw for wet species and the concentration N for 2-moment
-  species and pristine ice; `Mfrac` is the fraction of M inside the diameter range of the table.
+  content M (axis "M"), third axis Fw (liquid water fraction). The 2-moment species and pristine ice have tables
+  per particle (axes Fw and Mmean, the mean mass M/N): the scripts show them for a chosen concentration N
+  (content M = N Mmean, Zh + 10 log10 N, Kdp, Ah and Av times N; Zdr and rhohv do not depend on N).
+  `Mfrac` is the fraction of M inside the diameter range of the table.
 
 The scripts read the tables with `utils/tables.py` (which uses `operadar/read/table_io.py`) as a table with the
 same columns as the former text files. The NetCDF tables can also be plotted directly with xarray, e.g.
@@ -40,23 +43,56 @@ same columns as the former text files. The NetCDF tables can also be plotted dir
 Types: `rr` rain, `cl`/`cs` cloud water (land/sea), `ii` pristine ice, `ss` snow, `gg` graupel, `hh` hail,
 `wg`/`wh` wet graupel/hail. Bands: L, S, C, X, Ku, K, Ka, W (hail and wet hail are not computed at Ku, K, Ka, W).
 
-When a requested temperature, Fw or concentration is not on the table grid, the scripts use the closest grid
-value and print a warning such as `/!\ P3=800 is not in the table, using the closest value P3=794.0`.
+When a requested temperature or Fw is not on the table grid, the scripts use the closest grid value and print a
+warning such as `/!\ Fw=0.25 is not in the table, using the closest value Fw=0.2` (the concentration N of the
+per-particle tables is used as it is, without grid).
 
 ---
+
+## `plot_tables_check.py`: verification report of the tables
+
+To run after each change of the tables or of the table generator (the counterpart of `plot_output_check.py` for
+the tables). For one table configuration it chains:
+1. the **inventory** of the tables of each band, type and scheme (present or missing, layout, size);
+2. **automatic checks** of each table, OK / WARNING / INFO: integrity (layout, column names, NaN and infinite
+   values), Rayleigh limit of the single-particle tables, cloud droplets as spheres (Zdr = 0, rhohv = 1),
+   coverage of the size distribution (Mfrac) for realistic contents, no jump of Zh between neighbouring nodes of
+   the integrated tables, tables read by operadar for each band and scheme;
+3. **figures**: with `--band`, the 2D maps of `plot_tables_2D.py` for every type and scheme and the curves; with
+   `--bands`, multi-frequency curves (one curve per band for each type) of the integrated tables as a function of
+   M and of the single-particle tables as a function of D;
+4. a **report** `report.html` (open it in a browser) and `report.md`, figures in `fig/`, in
+   `IMG/tables_check/<config>_<bands>_<date>/` (not tracked by git).
+
+```bash
+python plot_tables_check.py --band C                       # C band: checks, 2D maps and curves (~2 min)
+python plot_tables_check.py --bands all --full-2m          # all bands: checks and multi-frequency curves (~2 min)
+python plot_tables_check.py --band W --micro LIMA --full-2m
+python plot_tables_check.py --config David2025AMT --band C --no-maps
+```
+
+Options: `--band` or `--bands` (list or `all`), `--config` (default `David2026PhD`), `--micro` (default ICE3
+LIMA), `--full-2m` (LIMA full 2-moment tables), `--types`, `--no-maps`, `--out`. A WARNING is not necessarily an
+error but must be understood; identical results at several bands are grouped in one line. To compare two versions
+of the tables, see `tables_generator/tools/compare_versions.py`.
 
 ## `plot_tables_2D.py`: 2D maps of the full tables
 
 The best way to check a whole table at once. For each type it draws Zh, Zdr, Kdp, rhohv, Ah and
 Zh - Zh Rayleigh (Mie effects) as colour maps:
 
-| Figure | x | y | fixed |
-|---|---|---|---|
-| `Int_..._M-Tc.png` | content M | temperature | Fw (wet species) or N (2 moments, ice) |
-| `Int_..._M-Fw.png` (wet species) | M | Fw | temperature |
-| `Int_..._M-N.png` (2 moments, ice) | M | N | temperature |
-| `Diff_..._D-Tc.png` | diameter D | temperature | Fw |
-| `Diff_..._D-Fw.png` (wet species) | D | Fw | temperature |
+| Figure | Table | x | y | fixed |
+|---|---|---|---|---|
+| `integrated_..._M-Tc.png` | integrated over the size distribution (`TmatCoefInt`, values used by operadar) | content M | temperature | Fw (wet species), N (2 moments, ice) |
+| `integrated_..._M-Fw.png` (wet species) | integrated | M | Fw | temperature, N |
+| `integrated_..._MoverN-Tc.png` (2 moments, ice) | integrated, per particle as stored (one particle per m³, valid for every N) | mean mass M/N (top axis: melted-equivalent diameter) | temperature | Fw (wet species) |
+| `single_particle_..._D-Tc.png` | one particle (`TmatCoefDiff`, the same for every scheme) | diameter D | temperature | Fw |
+| `single_particle_..._D-Fw.png` (wet species) | one particle | D | Fw | temperature |
+
+What to check: on the **single-particle** maps, the T-matrix computation itself (Mie effects at large D, where
+Zh - Zh Rayleigh becomes negative and resonances appear, sign and size of Zdr and Kdp with the shape and the
+orientation, effect of melting); on the **integrated** maps, the values given to operadar over the whole table
+(continuity, no jumps, realistic ranges). Each figure has a caption that says it.
 
 The integrated maps also show `Mfrac`. **Hatched areas (Mfrac < 0.99) are where the size distribution is cut
 by the table**: values there are too low (or meaningless) and are left out of the colour scales. Fields that do
@@ -65,14 +101,16 @@ not vary (e.g. rhohv = 1 and Zdr = 0 for spheres) are written as a constant inst
 ```bash
 python plot_tables_2D.py --band C                                   # ICE3, all types, David2026PhD tables
 python plot_tables_2D.py --band C --micro LIMA --types rr cl cs ii  # 2-moment species of LIMA
-python plot_tables_2D.py --band W --config David2025AMT --types ss --vars Zh Zdr --Tc -20
+python plot_tables_2D.py --band W --micro LIMA --full-2m --types ss gg wg --N 1000  # LIMA full 2-moment
+python plot_tables_2D.py --band C --config David2025AMT --types ss --vars Zh Zdr --Tc -20
 python plot_tables_2D.py --band C --types wg --Fw 0.5 --elev 30     # wet graupel at 30 deg elevation
 ```
 
-Options: `--band`, `--config` (table folder: `David2026PhD` by default, L, S, C; `David2025AMT` for all bands), `--micro` (ICE3, LIMA, ICJW, LIMC), `--types`,
-`--vars` (Zh Zdr Kdp Rhohv Ah Zh-ZhR), `--elev` (elevation, 0 to 90 every 10 deg; default 0), `--Tc` (temperature of the
-M-Fw, M-N and D-Fw maps), `--Fw` (Fw of the M-Tc maps of wet species, default 0.2), `--N` (N of the M-Tc maps of
-2-moment species and ice), `--out`. Figures go to `IMG/tables2D/<config>/<band>/`. Missing tables are skipped.
+Options: `--band`, `--config` (table folder: `David2026PhD` by default, all bands; `David2025AMT`, C band), `--micro`
+(ICE3, LIMA, ICJW, LIMC), `--full-2m` (LIMA full 2-moment: 2M tables of snow, graupel, hail and melting species, W band),
+`--types`, `--vars` (Zh Zdr Kdp Rhohv Ah Zh-ZhR), `--elev` (elevation, 0 to 90 every 10 deg; default 0), `--Tc`
+(temperature of the M-Fw and D-Fw maps), `--Fw` (Fw of the M-Tc maps of wet species, default 0.2), `--N`
+(concentration of the maps of 2-moment species and ice, default per type), `--out`. Figures go to `IMG/tables2D/<config>/<band>/`. Missing tables are skipped.
 The C band set takes about a minute.
 
 ---
@@ -89,7 +127,7 @@ types of one band, at one temperature per type. Edit the variables at the top of
 | `band, color_list, typeh_list` | band, one colour per type, types to plot (e.g. add `'hh'`) |
 | `listplot` | `['M']`, `['D']` or `['M','D']` (one figure each) |
 | `listvar` | variables, one panel each (e.g. `['Zh','Zdr','Kdp']`) |
-| `TmatOption` | table folder per band (`David2026PhD` for L, S, C; `David2025AMT` for all bands) |
+| `TmatOption` | table folder per band (`David2026PhD`, default configuration, all bands; `David2025AMT`: C band only) |
 | `T_dict` | temperature of each type (hail: 0 °C at most) |
 | `Fw_list` | Fw of the wet graupel/hail curves |
 | `Nii`, `N2M` | concentration of pristine ice and of the other 2-moment species (LIMA rain, cloud) |

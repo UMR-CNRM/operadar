@@ -1,6 +1,7 @@
 # Tests of the lookup-table generator
 
-These tests check `tables_generator/` (the Fortran programs `Tmat` and `TmatInt`), its
+These tests check `tables_generator/` (the Fortran program `Tmat` and the integration over the PSD
+`tmat_integration.py`), its
 parameter files and `generate_tables.sh`. They do **not** touch your `tables/` folder:
 everything runs on very small tables in a temporary directory, in about 10 seconds.
 
@@ -32,10 +33,14 @@ It has one section per part of the generator:
 1. **Parameter files**: format and consistency of `param/TmatParam_*` and `*_constants.txt`.
 2. **Tmat**: scattering by one particle, compared with known limits (Rayleigh, spheres,
    vertical incidence, no canting, D^6 law, density below solid ice...).
-3. **TmatInt**: integration over the size distribution, compared with exact formulas
-   (Z and rain rate for Marshall-Palmer rain), trends with content and concentration.
-4. **PSD subroutine**: size distribution compared with Marshall-Palmer.
-5. **generate_tables.sh**: options and file handling, using fake Tmat/TmatInt.
+3. **tmat_integration.py**: integration over the size distribution, compared with exact formulas
+   (Z and rain rate for Marshall-Palmer rain), trends with content and mean mass (2 moments).
+4. **PSD**: size distribution compared with Marshall-Palmer.
+5. **generate_tables.sh**: options and file handling, using a fake Tmat and a fake Python.
+6. **generate_tables.sh end to end**: real Tmat and integration on small tables.
+
+`test_tmat_integration.py` checks the options of the integration (snow PSD, former scheme names) and the
+2-moment tables (consistency with the 1-moment tables for the same PSD, melting species).
 
 Each test is a card that gives what is checked, the result and, for the physics tests,
 a figure of what was compared. The shaded areas show the range where the numbers are checked.
@@ -69,4 +74,4 @@ def test_something(self, sandbox, report):
 
 Make the figure before the `assert`, so it also appears when the test fails.
 `harness.py` holds the helpers that build the programs, write a parameter file
-(`default_param(...)`), run `Tmat`/`TmatInt` and read their output files.
+(`default_param(...)`), run `Tmat` and the integration and read their output files.

@@ -3,17 +3,17 @@
 # OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 """Integration of the single-particle scattering tables over the particle size distribution (PSD).
 
-Python version of TmatInt (TmatrixIntegration.f90), same algorithm and same results (see the regression test
-tests/tables_generator/test_tmat_integration.py). It reads a TmatCoefDiff_<band><type>.nc table and writes
-TmatCoefInt_<name>_<n>M_<band><type>.nc directly (melting species: rain constants only, no rain table), with the
-same variables, grid and attributes as the NetCDF files converted from the TmatInt text output.
+It reads a single-particle table TmatCoefDiff_<band><type>.nc (Tmat) and writes the integrated table
+TmatCoefInt_<name>_<n>M_<band><type>.nc (melting species: rain constants only, no rain table). It replaced the
+Fortran TmatInt (TmatrixIntegration.f90, removed in 12/2026), with the same algorithm and the same results within
+the 4 significant digits of the TmatInt text output; the TmatInt scheme names are still accepted.
 
 The snow PSD is an option of the microphysics scheme (``snow_psd``), not a scheme of its own:
 
     scheme ICE3 or LIMA (constants param/<scheme>_constants.txt)
     snow_psd None    gamma PSD of the scheme (N0 = C lambda^x for 1-moment species)
              'W23'   Wurtz et al. (2023): slope parameter function of the temperature, nu_s = 1.3
-                     (TmatInt CCLOUD ICJW = ICE3 + W23 and LIMC = LIMA + W23)
+                     (TmatInt names: ICJW = ICE3 + W23, LIMC = LIMA + W23)
              'F07ML' Field et al. (2007), mid-latitude
              'F07TR' Field et al. (2007), tropical
 
@@ -21,8 +21,8 @@ The snow PSD option applies to snow (ss) and to the solid part of melting snow (
 depend on it. Tables with a snow PSD option are named TmatCoefInt_<scheme>-<snow_psd>_<n>M_<band><type>.nc
 (e.g. TmatCoefInt_ICE3-F07ML_1M_Wss.nc), the mass-size relation of snow being the one of the scheme.
 
-Algorithm (as TmatInt), for each temperature, elevation, third parameter P3 (liquid water fraction Fw for
-1-moment species, concentration for 2-moment species and pristine ice) and content M:
+Algorithm, for each temperature, elevation, liquid water fraction Fw and content M (2-moment tables: mean mass
+M / N with N = 1, see below), see integrate_elevation:
   step 0: Riemann sums over the diameters of the table of the mass of the solid and liquid parts
           (M_ss, M_rr with the volume of the melted particle, M_ss2, M_rr2 with the mass-size relations);
           Mfrac = (M_ss2 + M_rr2) / M is the fraction of M inside the diameter range of the table
@@ -30,14 +30,14 @@ Algorithm (as TmatInt), for each temperature, elevation, third parameter P3 (liq
           (Szyrmer and Zawadzki 1999), content Mint (Mint2) of the combined PSD
   step 2: PSD (uncorrected) times M / Mint (M / Mint2), integrals of the scattering coefficients with the
           equivalent diameter steps, radar variables from the integrated coefficients.
-Differences with TmatInt: double precision (TmatInt sums in single precision: rhohv of extremely small signals
-was Infinity), the radar variables are rounded to 4 significant digits as in the text output of TmatInt.
+Sums in double precision (TmatInt summed in single precision: rhohv of extremely small signals was Infinity);
+the radar variables are rounded to 4 significant digits (as the text output of TmatInt) unless --full-precision.
 
 usage:
     python tmat_integration.py TABLE_FOLDER TYPE BAND SCHEME MOMENT [--snow-psd F07ML] [--jobs 8]
                                [--tc FIRST LAST] [--out FILE.nc]
 TABLE_FOLDER is a folder of tables_generator/tables/ (or a path), SCHEME is ICE3, LIMA, or the TmatInt names
-ICJW / LIMC (= ICE3 / LIMA with snow_psd W23), MOMENT is 1M or 2M (pristine ice is always 2-moment).
+ICJW, LIMC, F7ML, F7TR (= ICE3 / LIMA with snow_psd W23, F07ML, F07TR), MOMENT is 1M or 2M (pristine ice is always 2-moment).
 
 2-moment tables: rain, cloud water and pristine ice, and for LIMA snow, graupel and hail and their melting
 species (LIMA with NMOM_S, NMOM_G, NMOM_H = 2). The PSD shape parameters of PHYEX change with the number of moments
@@ -62,7 +62,9 @@ import os
 import sys
 import time
 from concurrent.futures import ProcessPoolExecutor
+from contextlib import nullcontext
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 from scipy.special import gamma
@@ -71,7 +73,7 @@ HERE = Path(__file__).resolve().parent
 PARAM = HERE.parent / "param"
 TABLES = HERE.parent / "tables"
 
-# content M (kg m-3) grid of the 1-moment tables (as TmatInt), also the content threshold of operadar
+# content M (kg m-3) grid of the 1-moment tables, also the content threshold of operadar
 EXPM = (-7.0, 0.02, -1.5)
 # 2-moment tables: grid of log10 of the mean mass M / N (kg), step EXPMMEAN_STEP, from the mass of a particle of
 # the smallest diameter of the table divided by 10 to the mass of a particle of the largest diameter
@@ -86,10 +88,17 @@ SNOW_TYPES = ("ss", "ws")
 WET_TYPES = ("ws", "wg", "wh")
 W23_NU = 1.3  # shape parameter of the Wurtz et al. (2023) snow PSD (ICJW/LIMC_constants.txt)
 
-VARS = ("sighh", "sigvv", "kdp", "Ah", "Av", "sighhR", "sigvvR", "kdpR", "AhR", "AvR")
-OUT_COLUMNS = ["Tc", "ELEV", "P3", "M", "RR", "sighh", "sigvv", "REdeltaco", "IMdeltaco", "zhh", "zdr", "kdp",
-               "rhohv", "Ah", "Av", "sighhR", "sigvvR", "REdeltacoR", "IMdeltacoR", "zhhR", "zdrR", "kdpR",
-               "rhohvR", "AhR", "AvR", "Mfrac"]
+# coefficients of the single-particle table integrated over the PSD
+COEFS = ("sighh", "sigvv", "REdeltaco", "IMdeltaco", "kdp", "Ah", "Av",
+         "sighhR", "sigvvR", "REdeltacoR", "IMdeltacoR", "kdpR", "AhR", "AvR")
+DIAMETERS = ("Dm", "Deqm", "Deqr", "Deqrm")   # mm in the table
+# integrated variables (the grid columns Tc, ELEV, Fw, M or Mmean come first in the "columns" attribute)
+# description of the tables of layout per_particle (global attribute layout_description)
+LAYOUT_DESCRIPTION = ("coefficients of one particle per m3 of mean mass Mmean = M / N: multiply RR and the linear "
+                      "coefficients (sighh, sigvv, REdeltaco, IMdeltaco, kdp, Ah, Av and the Rayleigh ones) by N, "
+                      "add 10 log10(N) to zhh and zhhR (dBZ); zdr, rhohv and Mfrac do not depend on N")
+VARIABLES = ["RR", "sighh", "sigvv", "REdeltaco", "IMdeltaco", "zhh", "zdr", "kdp", "rhohv", "Ah", "Av",
+             "sighhR", "sigvvR", "REdeltacoR", "IMdeltacoR", "zhhR", "zdrR", "kdpR", "rhohvR", "AhR", "AvR", "Mfrac"]
 
 
 # ----------------------------------------------------------------------------------------------------------
@@ -158,16 +167,16 @@ def check_moment(scheme: str, snow_psd: str | None, typeh: str, nmoments: int) -
 
 
 # ----------------------------------------------------------------------------------------------------------
-# PSD (subroutine PSD of TmatInt), vectorised: M, D, P3 broadcastable arrays, D in m, M in kg m-3, N in m-4
+# PSD, vectorised: M, D, N broadcastable arrays, D in m, M in kg m-3, N in m-3, PSD in m-4
 # ----------------------------------------------------------------------------------------------------------
 def _gamma_n0_lambda_1m(M, k):
     lamb = (M * gamma(k["nu"]) / (k["a"] * k["C"] * gamma(k["nu"] + k["b"] / k["alpha"]))) ** (1.0 / (k["x"] - k["b"]))
     return k["C"] * lamb ** k["x"], lamb
 
 
-def _gamma_n0_lambda_2m(M, P3, k):
-    lamb = (k["a"] * P3 * gamma(k["nu"] + k["b"] / k["alpha"]) / (M * gamma(k["nu"]))) ** (1.0 / k["b"])
-    return P3, lamb
+def _gamma_n0_lambda_2m(M, N, k):
+    lamb = (k["a"] * N * gamma(k["nu"] + k["b"] / k["alpha"]) / (M * gamma(k["nu"]))) ** (1.0 / k["b"])
+    return N, lamb
 
 
 def _f07_moment(n):
@@ -178,8 +187,9 @@ def _f07_moment(n):
     return a, b, c
 
 
-def psd(M, D, Tk, scheme, snow_psd, P3, typeh, k, nmoments):
-    """N(D) (m-4) of the species typeh for the content M: subroutine PSD of TmatInt."""
+def psd(M, D, Tk, scheme, snow_psd, N, typeh, k, nmoments):
+    """N(D) (m-4) of the species typeh for the content M (N: concentration of a 2-moment species, m-3,
+    not used with 1 moment)."""
     snow = snow_psd is not None and typeh in SNOW_TYPES
     if snow and snow_psd in ("F07ML", "F07TR"):
         # Field et al. (2007): N(D) = M2^4/M3^3 phi23(D M2/M3), M_n = A(n) exp(B(n) Tc) M2^C(n), Tc in [-60, 0]
@@ -197,7 +207,7 @@ def psd(M, D, Tk, scheme, snow_psd, P3, typeh, k, nmoments):
     if snow and snow_psd == "W23" and nmoments == 2:
         # LSNOW_T with NMOM_S = 2 (LIMA): generalized gamma PSD with nu = 1.3, slope parameter from N and M
         k = dict(k, nu=W23_NU)
-        n0, lamb = _gamma_n0_lambda_2m(M, P3, k)
+        n0, lamb = _gamma_n0_lambda_2m(M, N, k)
     elif snow and snow_psd == "W23":
         # Wurtz et al. (2023), eqs 6 and 8, and eq III.7 of the PhD of J. Wurtz
         k = dict(k, nu=W23_NU)
@@ -207,27 +217,27 @@ def psd(M, D, Tk, scheme, snow_psd, P3, typeh, k, nmoments):
                                                       / (gamma(nu + 1 / al) * gamma(nu + 3 / al)))
         n0 = M * gamma(nu) * lamb ** k["b"] / (k["a"] * gamma(nu + k["b"] / al))
     elif scheme == "ICE3":
-        n0, lamb = _gamma_n0_lambda_2m(M, P3, k) if typeh == "ii" else _gamma_n0_lambda_1m(M, k)
+        n0, lamb = _gamma_n0_lambda_2m(M, N, k) if typeh == "ii" else _gamma_n0_lambda_1m(M, k)
     else:  # LIMA
-        n0, lamb = _gamma_n0_lambda_1m(M, k) if nmoments == 1 else _gamma_n0_lambda_2m(M, P3, k)
+        n0, lamb = _gamma_n0_lambda_1m(M, k) if nmoments == 1 else _gamma_n0_lambda_2m(M, N, k)
     nu, al = k["nu"], k["alpha"]
     return n0 * (al / gamma(nu)) * lamb ** (al * nu) * D ** (al * nu - 1) * np.exp(-(lamb * D) ** al)
 
 
-def _psd_or_zero(M, D, Tk, scheme, snow_psd, P3, typeh, k, nmoments):
-    """PSD where M > 0, 0 elsewhere (as the IF (M .GT. 0) of TmatInt)."""
+def _psd_or_zero(M, D, Tk, scheme, snow_psd, N, typeh, k, nmoments):
+    """PSD where M > 0, 0 elsewhere."""
     M = np.asarray(M, dtype=float)
     pos = M > 0
     with np.errstate(all="ignore"):
-        n = psd(np.where(pos, M, 1.0), D, Tk, scheme, snow_psd, P3, typeh, k, nmoments)
+        n = psd(np.where(pos, M, 1.0), D, Tk, scheme, snow_psd, N, typeh, k, nmoments)
     return np.where(pos, n, 0.0)
 
 
 # ----------------------------------------------------------------------------------------------------------
-# Radar constant and radar variables (COMPUTE_VARPOL of TmatInt)
+# Radar constant and radar variables
 # ----------------------------------------------------------------------------------------------------------
 # |K|^2 of the radar constant: conventional value of the radar band, as the radar processing and operadar
-# (same values as operadar/radar/dielectric_factor.py, Tmatrix.f and TmatrixIntegration.f90):
+# (same values as operadar/radar/dielectric_factor.py and Tmatrix.f):
 # (shortest wavelength of the band in mm, |K|^2, bands)
 K2_BANDS = ((25.0, 0.93, "L, S, C, X"), (17.5, 0.925, "Ku"), (10.0, 0.92, "K"), (5.0, 0.88, "Ka"), (0.0, 0.75, "W"))
 
@@ -241,7 +251,7 @@ def conventional_K2(lam_mm):
 
 def radar_constant(lam_m, K2=None):
     """1e12 lambda^4 / (|K|^2 pi^5) (mm4), |K|^2 = conventional value of the band (K2 = None) or K2. Before
-    12/2026 TmatInt used |K|^2 of water at each temperature with the real part of the refractive index only."""
+    12/2026 the integration used |K|^2 of water at each temperature with the real part of the refractive index only."""
     if K2 is None:
         K2 = conventional_K2(lam_m * 1e3)
     return 1e12 * lam_m ** 4 / (K2 * np.pi ** 5)
@@ -262,11 +272,17 @@ def compute_varpol(sighh, sigvv, radar_cnst, deltaco):
 # Integration
 # ----------------------------------------------------------------------------------------------------------
 def _bounds(x):
-    """Lower and upper bounds of the diameter steps (TmatInt): 0 below the first diameter, symmetric above the
-    last one. x: (..., nD)."""
+    """Lower and upper bounds of the diameter steps: 0 below the first diameter, symmetric above the last one.
+    x: (..., nD)."""
     inf = np.concatenate([np.zeros_like(x[..., :1]), x[..., :-1]], axis=-1)
     sup = np.concatenate([x[..., 1:], 2 * x[..., -1:] - inf[..., -1:]], axis=-1)
     return inf, sup
+
+
+def _half_steps(x):
+    """Weights of the Riemann sums over the diameters x (..., nD): half the distance between the step bounds."""
+    inf, sup = _bounds(x)
+    return (sup - inf) / 2
 
 
 def mean_mass_grid(k, d_mm):
@@ -315,100 +331,93 @@ class Integrator:
         if self.nmoments == 2:
             # coefficients of one particle per m3 (N = 1) as a function of the mean mass M / N
             self.expmmean, self.M = mean_mass_grid(self.k, d_mm)
-            self.P3 = np.ones(self.nFw)
             self.m_name = "Mmean"
         else:
             self.expmmean = None
             self.M = 10.0 ** (EXPM[0] + np.arange(int(round((EXPM[2] - EXPM[0]) / EXPM[1])) + 1) * EXPM[1])
-            self.P3 = self.Fw.copy()
             self.m_name = "M"
+        # concentration (m-3) of a 2-moment species: one particle per m3 (per-particle tables); not used with 1 moment
+        self.conc = np.ones(self.nFw)
 
     # --- one block of temperatures ---
     def integrate_block(self, idtc_list):
         """Integrated variables for the temperature indexes idtc_list: dict of arrays (nTc_block, nELEV, nFw, nM)."""
         import xarray as xr
 
-        cols = ["Dm", "Deqm", "Deqr", "Deqrm", "REdeltaco", "IMdeltaco", "REdeltacoR", "IMdeltacoR", *VARS]
-        shape = (len(idtc_list), self.nELEV, len(self.P3), len(self.M))
-        out = {c: np.zeros(shape) for c in OUT_COLUMNS[4:]}
-        M = self.M[None, :, None]                       # (1, nM, 1)
-        Fw = self.Fw[:, None, None]                     # (nP3, 1, 1)
-        P3 = self.P3[:, None, None]
-        k, kr = self.k, self.k_rr
-        wet = self.typeh in ("wg", "ws")   # as TmatInt: wh is integrated with the PSD of hail (step 2)
-        pi6 = 1000 * np.pi / 6
+        shape = (len(idtc_list), self.nELEV, self.nFw, len(self.M))
+        out = {c: np.zeros(shape) for c in VARIABLES}
         with xr.open_dataset(self.diff_nc) as ds:
+            D = ds.D.values.astype(np.float64) * 1e-3
             for ib, itc in enumerate(idtc_list):
                 Tk = self.Tcs[itc] + 273.15
-                rc = self.radar_cnst
-                block = {c: ds[c].isel(Tc=itc).values.astype(np.float64) for c in cols}  # (nELEV, nFw, nD)
-                D = ds.D.values.astype(np.float64) * 1e-3
+                block = {c: ds[c].isel(Tc=itc).values.astype(np.float64) for c in DIAMETERS + COEFS}  # (nELEV, nFw, nD)
                 for ie in range(self.nELEV):
-                    g = {c: block[c][ie][self.idFw][:, None, :] for c in cols}  # (nP3, 1, nD)
-                    Dm, Deqm, Deqr, Deqrm = (g[c] * 1e-3 for c in ("Dm", "Deqm", "Deqr", "Deqrm"))
-                    Dd = D[None, None, :]
-                    i, s = _bounds(Dm)
-                    wDm = (s - i) / 2
-                    i, s = _bounds(Deqrm)
-                    wDeqrm = (s - i) / 2
-                    i, s = _bounds(Deqm)
-                    wDeqm = (s - i) / 2
-                    with np.errstate(all="ignore"):
-                        # step 0
-                        Mss_in, Mrr_in = (1 - Fw) * M, Fw * M
-                        n_ss = _psd_or_zero(Mss_in, Dm, Tk, self.scheme, self.snow_psd, P3, self.typeh, k,
-                                            self.nmoments)
-                        n_rr = _psd_or_zero(Mrr_in, Deqrm, Tk, self.scheme, self.snow_psd, P3, "rr", kr,
-                                            self.nmoments)
-                        vol = pi6 * Deqr ** 3
-                        M_ss = np.sum(vol * n_ss * wDm, axis=-1, keepdims=True)
-                        M_rr = np.sum(vol * n_rr * wDeqrm, axis=-1, keepdims=True)
-                        M_ss2 = np.sum(k["a"] * Dm ** k["b"] * n_ss * wDm, axis=-1, keepdims=True)
-                        M_rr2 = np.sum(kr["a"] * Deqrm ** kr["b"] * n_rr * wDeqrm, axis=-1, keepdims=True)
-                        mfrac = (M_ss2 + M_rr2) / M
-                        # step 1
-                        phi = 0.246 * Fw + (1 - 0.246) * Fw ** 7
-                        vtr = kr["cc"] * Deqr ** kr["dd"]
-                        vts = k["cc"] * Dd ** k["dd"]
-                        vtm = phi * vtr + (1 - phi) * vts
-                        n_ss1 = np.where(M_ss > 0, Mss_in / M_ss, 1.0) * n_ss
-                        n_ss2 = np.where(M_ss2 > 0, Mss_in / M_ss2, 1.0) * n_ss
-                        n_rr1 = np.where(M_rr > 0, Mrr_in / M_rr, 1.0) * n_rr
-                        n_rr2 = np.where(M_rr2 > 0, Mrr_in / M_rr2, 1.0) * n_rr
-                        N1 = (1 - Fw) * n_ss1 * (vts / vtm) + Fw * n_rr1 * (vtr / vtm)
-                        N12 = (1 - Fw) * n_ss2 * (vts / vtm) + Fw * n_rr2 * (vtr / vtm)
-                        Mint = np.sum(vol * N1 * wDeqrm, axis=-1, keepdims=True)
-                        Mint2 = np.sum(kr["a"] * Deqrm ** kr["b"] * N12 * wDeqm, axis=-1, keepdims=True)
-                        # step 2
-                        if wet:
-                            N = (1 - Fw) * n_ss * (vts / vtm) + Fw * n_rr * (vtr / vtm)
-                        else:
-                            vtm = vts
-                            N = _psd_or_zero(np.broadcast_to(M, Mss_in.shape), Dm, Tk, self.scheme,
-                                             self.snow_psd, P3, self.typeh, k, self.nmoments)
-                        pos = Mint > 0
-                        N2 = np.where(pos, M / Mint2, 1.0) * N
-                        N = np.where(pos, M / Mint, 1.0) * N
-                        RR = np.sum(vol * N * vtm * 3600 * wDeqrm, axis=-1)
-                        w = N2 * wDeqm
-                        res = {v: np.sum(g[v] * w, axis=-1) for v in VARS}
-                        for v in ("REdeltaco", "IMdeltaco", "REdeltacoR", "IMdeltacoR"):
-                            res[v] = np.sum(g[v] * w, axis=-1)
-                    self._store(out, ib, ie, res, RR, mfrac[..., 0], rc)
+                    g = {c: block[c][ie][self.idFw][:, None, :] for c in DIAMETERS + COEFS}  # (nFw, 1, nD)
+                    res = self.integrate_elevation(g, D, Tk)
+                    for v in out:
+                        out[v][ib, ie] = res[v]
         return out
 
-    @staticmethod
-    def _store(out, ib, ie, res, RR, mfrac, rc):
-        """Radar variables from the integrated coefficients res, stored with RR and Mfrac in out[.][ib, ie]."""
-        bad = np.isnan(res["sighh"])
-        for v in res:
-            res[v] = np.where(bad, 0.0, res[v])
-        zhh, zdr, rhohv = compute_varpol(res["sighh"], res["sigvv"], rc, res["REdeltaco"] + 1j * res["IMdeltaco"])
-        zhhR, zdrR, rhohvR = compute_varpol(res["sighhR"], res["sigvvR"], rc,
-                                            res["REdeltacoR"] + 1j * res["IMdeltacoR"])
-        res.update(RR=RR, zhh=zhh, zdr=zdr, rhohv=rhohv, zhhR=zhhR, zdrR=zdrR, rhohvR=rhohvR, Mfrac=mfrac)
-        for v in out:
-            out[v][ib, ie] = res[v]
+    def integrate_elevation(self, g, D, Tk):
+        """Integration over the PSD at one temperature Tk (K) and elevation: g = single-particle diameters and
+        coefficients (nFw, 1, nD), D = diameters of the table (m). Returns the VARIABLES (nFw, nM)."""
+        M = self.M[None, :, None]                       # (1, nM, 1)
+        Fw = self.Fw[:, None, None]                     # (nFw, 1, 1)
+        conc = self.conc[:, None, None]
+        k, kr = self.k, self.k_rr
+        Dm, Deqm, Deqr, Deqrm = (g[c] * 1e-3 for c in DIAMETERS)
+        wDm, wDeqrm, wDeqm = _half_steps(Dm), _half_steps(Deqrm), _half_steps(Deqm)
+        psd_solid = lambda m: _psd_or_zero(m, Dm, Tk, self.scheme, self.snow_psd, conc, self.typeh, k,  # noqa: E731
+                                           self.nmoments)
+        with np.errstate(all="ignore"):
+            # step 0: mass of the solid and liquid parts inside the diameter range of the table
+            Mss_in, Mrr_in = (1 - Fw) * M, Fw * M
+            n_ss = psd_solid(Mss_in)
+            n_rr = _psd_or_zero(Mrr_in, Deqrm, Tk, self.scheme, self.snow_psd, conc, "rr", kr, self.nmoments)
+            vol = 1000 * np.pi / 6 * Deqr ** 3
+            M_ss = np.sum(vol * n_ss * wDm, axis=-1, keepdims=True)
+            M_rr = np.sum(vol * n_rr * wDeqrm, axis=-1, keepdims=True)
+            M_ss2 = np.sum(k["a"] * Dm ** k["b"] * n_ss * wDm, axis=-1, keepdims=True)
+            M_rr2 = np.sum(kr["a"] * Deqrm ** kr["b"] * n_rr * wDeqrm, axis=-1, keepdims=True)
+            mfrac = (M_ss2 + M_rr2) / M
+            # step 1: corrected PSDs combined with the fall speeds (Szyrmer and Zawadzki 1999), content of the PSD
+            phi = 0.246 * Fw + (1 - 0.246) * Fw ** 7
+            vtr = kr["cc"] * Deqr ** kr["dd"]
+            vts = k["cc"] * D[None, None, :] ** k["dd"]
+            vtm = phi * vtr + (1 - phi) * vts
+            n_ss1 = np.where(M_ss > 0, Mss_in / M_ss, 1.0) * n_ss
+            n_ss2 = np.where(M_ss2 > 0, Mss_in / M_ss2, 1.0) * n_ss
+            n_rr1 = np.where(M_rr > 0, Mrr_in / M_rr, 1.0) * n_rr
+            n_rr2 = np.where(M_rr2 > 0, Mrr_in / M_rr2, 1.0) * n_rr
+            N1 = (1 - Fw) * n_ss1 * (vts / vtm) + Fw * n_rr1 * (vtr / vtm)
+            N12 = (1 - Fw) * n_ss2 * (vts / vtm) + Fw * n_rr2 * (vtr / vtm)
+            Mint = np.sum(vol * N1 * wDeqrm, axis=-1, keepdims=True)
+            Mint2 = np.sum(kr["a"] * Deqrm ** kr["b"] * N12 * wDeqm, axis=-1, keepdims=True)
+            # step 2: PSD normalised to the content M, integrals of the coefficients
+            if self.typeh in ("wg", "ws"):   # combined PSD; wh is integrated with the PSD of hail (as TmatInt)
+                N = (1 - Fw) * n_ss * (vts / vtm) + Fw * n_rr * (vtr / vtm)
+            else:
+                vtm = vts
+                N = psd_solid(np.broadcast_to(M, Mss_in.shape))
+            pos = Mint > 0
+            N2 = np.where(pos, M / Mint2, 1.0) * N
+            N = np.where(pos, M / Mint, 1.0) * N
+            RR = np.sum(vol * N * vtm * 3600 * wDeqrm, axis=-1)
+            w = N2 * wDeqm
+            res = {v: np.sum(g[v] * w, axis=-1) for v in COEFS}
+        return radar_variables(res, RR, mfrac[..., 0], self.radar_cnst)
+
+
+def radar_variables(res, RR, mfrac, radar_cnst):
+    """Integrated coefficients res (0 where sighh is NaN) with the radar variables, RR and Mfrac."""
+    bad = np.isnan(res["sighh"])
+    res = {v: np.where(bad, 0.0, x) for v, x in res.items()}
+    zhh, zdr, rhohv = compute_varpol(res["sighh"], res["sigvv"], radar_cnst, res["REdeltaco"] + 1j * res["IMdeltaco"])
+    zhhR, zdrR, rhohvR = compute_varpol(res["sighhR"], res["sigvvR"], radar_cnst,
+                                        res["REdeltacoR"] + 1j * res["IMdeltacoR"])
+    res.update(RR=RR, zhh=zhh, zdr=zdr, rhohv=rhohv, zhhR=zhhR, zdrR=zdrR, rhohvR=rhohvR, Mfrac=mfrac)
+    return res
+
 
 def _run_block(args):
     integrator, idtc = args
@@ -441,20 +450,14 @@ def integrate(diff_nc, typeh, scheme, moment, out_nc, snow_psd=None, tc_range=No
     if verbose:
         print(f"Integration of {diff_nc} over the {table_micro_name(it.scheme, it.snow_psd, typeh)} "
               f"{it.nmoments}-moment PSD ({len(idtc)} temperatures, {jobs} processes)", flush=True)
-    chunks = [idtc[i::jobs] for i in range(jobs)] if jobs > 1 else [idtc]
-    chunks = [c for c in chunks if c]
+    # blocks of temperatures (one per process), put back in temperature order
+    chunks = [c for c in (idtc[i::jobs] for i in range(jobs)) if c]
     res = {}
-    if jobs > 1:
-        with ProcessPoolExecutor(jobs) as ex:
-            for c, r in ex.map(_run_block, [(it, c) for c in chunks]):
-                for j, i in enumerate(c):
-                    res[i] = {v: r[v][j] for v in r}
-    else:
-        r = it.integrate_block(idtc)
-        res = {i: {v: r[v][j] for v in r} for j, i in enumerate(idtc)}
-
+    with ProcessPoolExecutor(jobs) if jobs > 1 else nullcontext(SimpleNamespace(map=map)) as ex:
+        for c, r in ex.map(_run_block, [(it, c) for c in chunks]):
+            res.update({i: {v: r[v][j] for v in r} for j, i in enumerate(c)})
     values = {}
-    for v in OUT_COLUMNS[4:]:
+    for v in VARIABLES:
         arr = np.stack([res[i][v] for i in idtc])
         if not full_precision:
             # dB variables of one particle (2 moments) are very negative (about -120 dB for pristine ice):
@@ -482,17 +485,16 @@ def integrate(diff_nc, typeh, scheme, moment, out_nc, snow_psd=None, tc_range=No
         attrs[p] = a[p]
     attrs.update(expMmin=EXPM[0], expMstep=EXPM[1], expMmax=EXPM[2], Fwmin=a["Fwmin"], Fwstep=a["Fwstep"],
                  Fwmax=a["Fwmax"],
-                 header_line1=head1, header_line2=head2, header_line3=";".join(OUT_COLUMNS),
-                 table_kind="TmatCoefInt", columns=" ".join(OUT_COLUMNS), scheme=it.scheme,
+                 header_line1=head1, header_line2=head2, header_line3=";".join(dims + VARIABLES),
+                 table_kind="TmatCoefInt", columns=" ".join(dims + VARIABLES), scheme=it.scheme,
                  snow_psd=str(it.snow_psd) if (it.snow_psd and typeh in SNOW_TYPES) else "none",
                  moments=it.nmoments, source_diff_table=os.path.basename(str(diff_nc)),
-                 integration="tmat_integration.py (Python version of TmatInt)",
+                 integration="tmat_integration.py",
                  K2=it.K2, K2_convention="zhh, zhhR: radar constant with the conventional |K|^2 of the band")
     if it.nmoments == 2:
         attrs.update(layout="per_particle", expMmeanmin=it.expmmean[0], expMmeanstep=it.expmmean[1],
                      expMmeanmax=it.expmmean[2],
-                     layout_description="coefficients (and RR, zhh, zhhR) of one particle per m3 of mean mass "
-                                        "Mmean = M / N: multiply by N (zdr, rhohv, Mfrac do not depend on N)")
+                     layout_description=LAYOUT_DESCRIPTION)
     else:
         attrs.update(layout="content", expCCmin=0.0, expCCstep=0.1, expCCmax=9.0)
     ds = xr.Dataset({v: (dims, values[v]) for v in values}, coords=coords, attrs=attrs)

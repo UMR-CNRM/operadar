@@ -5,23 +5,25 @@
 """
 Reading and writing of the lookup tables (NetCDF format).
 
-The Fortran programs write text tables:
-  * TmatCoefDiff_<band><type>             scattering coefficients of one particle (Tmat),
+Text tables (3 header lines: parameter names, parameter values, column names):
+  * TmatCoefDiff_<band><type>             scattering coefficients of one particle, written by Tmat,
                                           rows ordered Tc > ELEV > Fw > D, columns separated by spaces
-  * TmatCoefInt_<micro>_<n>M_<band><type> integrated over the size distribution (TmatInt),
-                                          rows ordered Tc > ELEV > P3 > M, columns separated by ';'
-Both have 3 header lines: parameter names, parameter values, column names.
+  * TmatCoefInt_<micro>_1M_<band><type> integrated over the size distribution, written by the Fortran
+                                          TmatInt before 12/2026, rows ordered Tc > ELEV > Fw > M, columns
+                                          separated by ';' (third column named Fw when the table is read or
+                                          converted). The 2-moment tables and pristine ice of TmatInt had a
+                                          concentration axis N: they are no longer read or converted, and are
+                                          made again per particle by tmat_integration.py.
 
-generate_tables.sh converts them to NetCDF (same name + '.nc') and deletes the text files.
+generate_tables.sh converts the TmatCoefDiff table to NetCDF (same name + '.nc') and deletes the text file;
+tmat_integration.py writes the TmatCoefInt tables in NetCDF directly.
 In the NetCDF file each column is a variable on the regular grid of the table:
   * TmatCoefDiff: dims (Tc, ELEV, Fw, D)
   * TmatCoefInt : dims (Tc, ELEV, Fw, M) for 1-moment species, M in kg/m3, and (Tc, ELEV, Fw, Mmean) for
     2-moment species and pristine ice (attribute layout = per_particle): coefficients of one particle per m3
-    as a function of the mean mass Mmean = M/N (kg). The 2-moment tables made before 12/2026 (and by TmatInt)
-    have dims (Tc, ELEV, N, M), N in m-3.
+    as a function of the mean mass Mmean = M/N (kg).
 The header parameters (Tcmin, ELEVstep, expMmax, LAM, canting, ...) are global attributes, and the three
-original header lines are kept (attributes header_line1/2/3) so that a text file can be written back
-(needed by TmatInt, which reads TmatCoefDiff text files).
+original header lines are kept (attributes header_line1/2/3).
 
 Examples
 --------
@@ -31,7 +33,6 @@ Examples
 
 Command line:
     python table_io.py to-netcdf TABLE [TABLE ...] [--keep-text]
-    python table_io.py to-text TABLE.nc [OUTPUT]      (TmatCoefDiff only)
 """
 
 import os
@@ -80,16 +81,17 @@ def _read_text_header(path: str):
     params = {n.strip(): _convert(v) for n, v in zip(names, values)}
     columns = [c.strip() for c in lines[2].split(sep) if c.strip()]
     kind = "Int" if sep == ";" else "Diff"
+    if kind == "Int":
+        name = os.path.basename(path)
+        if "_2M_" in name or name.endswith("ii"):
+            raise ValueError(f"{path}: 2-moment (or pristine ice) text table of the Fortran TmatInt, with a "
+                             "concentration axis N, no longer read: make the table again per particle from the "
+                             "TmatCoefDiff table with tables_generator/src/tmat_integration.py (or "
+                             "generate_tables.sh)")
+        # third grid column of the integrated text tables (generic name in the Fortran TmatInt files): Fw
+        columns[2] = "Fw"
+        lines[2] = sep.join(columns)
     return kind, sep, lines, params, columns
-
-
-def _third_parameter_name(path: str, params: dict) -> str:
-    """Name of the third dimension of an integrated table: Fw (1 moment) or N (2 moments, pristine ice)."""
-    name = os.path.basename(path)
-    name = name[:-3] if name.endswith(".nc") else name
-    if "_2M_" in name or name.endswith("ii"):
-        return "N"
-    return "Fw"
 
 
 # ----------------------------------------------------------------------------------------------
@@ -101,8 +103,7 @@ def _grid_shape(kind: str, path: str, params: dict) -> tuple[list[str], list[int
         return int(round((params[prefix + "max"] - params[prefix + "min"]) / params[prefix + "step"])) + 1
     if kind == "Diff":
         return ["Tc", "ELEV", "Fw", "D"], [n("Tc"), n("ELEV"), n("Fw"), n("expD")]
-    p3 = _third_parameter_name(path, params)
-    return ["Tc", "ELEV", p3, "M"], [n("Tc"), n("ELEV"), n("Fw") if p3 == "Fw" else n("expCC"), n("expM")]
+    return ["Tc", "ELEV", "Fw", "M"], [n("Tc"), n("ELEV"), n("Fw"), n("expM")]
 
 
 def text_to_netcdf(path: str, ncpath: str | None = None, complevel: int = 4) -> str:
@@ -114,7 +115,7 @@ def text_to_netcdf(path: str, ncpath: str | None = None, complevel: int = 4) -> 
     kind, sep, lines, params, columns = _read_text_header(path)
     ncpath = ncpath or path + ".nc"
     dims, shape = _grid_shape(kind, path, params)
-    grid = ["Tc", "ELEV", "Fw", "D"] if kind == "Diff" else ["Tc", "ELEV", "P3", "M"]
+    grid = dims  # the grid columns of the text table have the names of the dimensions
     block = int(np.prod(shape[1:]))  # rows of one temperature
     values = {c: np.empty(shape, dtype=np.float32) for c in columns if c not in grid}
     coords = {d: None for d in dims}
@@ -126,7 +127,7 @@ def text_to_netcdf(path: str, ncpath: str | None = None, complevel: int = 4) -> 
             raise ValueError(f"{path}: more rows than the {' x '.join(map(str, shape))} grid of the header, "
                              "or a temperature with missing rows (incomplete table?)")
         sub = shape[1:]
-        # grid columns: the rows must be ordered Tc > ELEV > P3 > M (or D) on the grid of the header
+        # grid columns: the rows must be ordered Tc > ELEV > Fw > M (or D) on the grid of the header
         tc = chunk[grid[0]].to_numpy()
         if not np.all(tc == tc[0]):
             raise ValueError(f"{path}: rows are not ordered by temperature blocks")
@@ -158,54 +159,13 @@ def text_to_netcdf(path: str, ncpath: str | None = None, complevel: int = 4) -> 
                  table_kind="TmatCoef" + kind, columns=" ".join(columns),
                  source_text_file=os.path.basename(path))
     ds = xr.Dataset({c: (dims, v) for c, v in values.items()}, coords=coords, attrs=attrs)
-    units = {"Tc": "degC", "ELEV": "degree", "Fw": "1", "N": "m-3", "M": "kg m-3", "D": "mm"}
+    units = {"Tc": "degC", "ELEV": "degree", "Fw": "1", "M": "kg m-3", "D": "mm"}
     for dim in dims:
         ds[dim].attrs["units"] = units[dim]
     tmp = ncpath + ".part"
     ds.to_netcdf(tmp, encoding=encoding, format="NETCDF4")
     os.replace(tmp, ncpath)
     return ncpath
-
-
-# ----------------------------------------------------------------------------------------------
-# NetCDF -> text (TmatCoefDiff, read by TmatInt with fixed formats)
-# ----------------------------------------------------------------------------------------------
-def _efmt(width: int, digits: int):
-    def fmt(x):
-        if not np.isfinite(x):
-            return ("NaN" if np.isnan(x) else ("Infinity" if x > 0 else "-Infinity")).rjust(width)
-        return f"{x:{width}.{digits - 1}E}"
-    return fmt
-
-
-def netcdf_to_text(ncpath: str, path: str | None = None) -> str:
-    """Write a TmatCoefDiff NetCDF table back to the text format read by TmatInt
-    (Fortran format 5002: F5.1,F4.1,F4.2, 6 x E10.4, 20 x E12.5, separated by 2 spaces)."""
-    import xarray as xr
-
-    path = path or (ncpath[:-3] if ncpath.endswith(".nc") else ncpath + ".txt")
-    with xr.open_dataset(ncpath) as ds:
-        if ds.attrs.get("table_kind") != "TmatCoefDiff":
-            raise ValueError("netcdf_to_text only writes TmatCoefDiff tables")
-        columns = ds.attrs["columns"].split()
-        shape = [ds.sizes[d] for d in ("Tc", "ELEV", "Fw", "D")]
-        grids = np.meshgrid(ds.Tc.values, ds.ELEV.values, ds.Fw.values, ds.D.values, indexing="ij")
-        cols = dict(zip(["Tc", "ELEV", "Fw", "D"], [g.ravel() for g in grids]))
-        for c in columns:
-            if c not in cols:
-                cols[c] = ds[c].values.astype(np.float64).ravel()
-        header = [ds.attrs["header_line1"], ds.attrs["header_line2"], ds.attrs["header_line3"]]
-    n = int(np.prod(shape))
-    e10, e12 = _efmt(10, 4), _efmt(12, 5)
-    fmts = [lambda x: f"{x:5.1f}", lambda x: f"{x:4.1f}", lambda x: f"{x:4.2f}"] + [e10] * 6 + [e12] * (len(columns) - 9)
-    tmp = path + ".part"
-    with open(tmp, "w") as f:
-        f.write("\n".join(header) + "\n")
-        arrays = [cols[c] for c in columns]
-        for i in range(n):
-            f.write("  ".join(fmt(a[i]) for fmt, a in zip(fmts, arrays)) + "\n")
-    os.replace(tmp, path)
-    return path
 
 
 # ----------------------------------------------------------------------------------------------
@@ -224,28 +184,24 @@ def read_table_params(path: str) -> dict:
 
 def read_table_columns(path: str, columns: list[str] | None = None, inf_to_nan: bool = True) -> dict:
     """Read the requested columns of a table as 1D float arrays in the row order of the text
-    tables (Tc > ELEV > third parameter > M or D). Only these columns are read from a NetCDF file.
-    The grid columns can be requested by their text name: 'Tc', 'ELEV', 'P3' (or 'Fw'/'N'), 'M', 'D'.
-    columns=None reads all the columns."""
+    tables (Tc > ELEV > Fw > M, Mmean or D). Only these columns are read from a NetCDF file.
+    The grid columns have the names of the dimensions of the table: 'Tc', 'ELEV', 'Fw', 'M', 'Mmean' or 'D'.
+    columns=None reads all the columns (grid, then variables)."""
     path = table_path(path)
     out = {}
     if is_netcdf(path):
         import xarray as xr
         with xr.open_dataset(path) as ds:
-            dims = [d for d in ("Tc", "ELEV", "Fw", "N", "D", "M", "Mmean") if d in ds.dims]
+            dims = [d for d in ("Tc", "ELEV", "Fw", "D", "M", "Mmean") if d in ds.dims]
             if columns is None:
-                columns = ds.attrs["columns"].split()
-            grid_alias = {"P3": dims[2]}
-            needed_grid = [c for c in columns if grid_alias.get(c, c) in dims]
-            if needed_grid:
-                grids = np.meshgrid(*[ds[d].values for d in dims], indexing="ij")
-                grids = dict(zip(dims, grids))
+                columns = dims + list(ds.data_vars)
+            if any(c in dims for c in columns):
+                grids = dict(zip(dims, np.meshgrid(*[ds[d].values for d in dims], indexing="ij")))
             for c in columns:
-                name = grid_alias.get(c, c)
-                if name in dims:
-                    out[c] = grids[name].ravel()
-                elif name in ds:
-                    out[c] = ds[name].transpose(*dims).values.ravel()
+                if c in dims:
+                    out[c] = grids[c].ravel()
+                elif c in ds:
+                    out[c] = ds[c].transpose(*dims).values.ravel()
                 else:
                     raise KeyError(f"Column '{c}' not in {path}")
     else:
@@ -283,23 +239,17 @@ def open_table(path: str):
 # ----------------------------------------------------------------------------------------------
 def _main(argv):
     import argparse
-    parser = argparse.ArgumentParser(description="Convert lookup tables between text and NetCDF.")
+    parser = argparse.ArgumentParser(description="Convert text lookup tables to NetCDF.")
     sub = parser.add_subparsers(dest="cmd", required=True)
     p1 = sub.add_parser("to-netcdf", help="text table(s) -> TABLE.nc (deletes the text file unless --keep-text)")
     p1.add_argument("tables", nargs="+")
     p1.add_argument("--keep-text", action="store_true")
-    p2 = sub.add_parser("to-text", help="TmatCoefDiff NetCDF -> text file read by TmatInt")
-    p2.add_argument("table")
-    p2.add_argument("output", nargs="?")
     args = parser.parse_args(argv)
-    if args.cmd == "to-netcdf":
-        for t in args.tables:
-            nc = text_to_netcdf(t)
-            if not args.keep_text:
-                os.remove(t)
-            print(f"{t} -> {nc}")
-    else:
-        print(netcdf_to_text(args.table, args.output))
+    for t in args.tables:
+        nc = text_to_netcdf(t)
+        if not args.keep_text:
+            os.remove(t)
+        print(f"{t} -> {nc}")
 
 
 if __name__ == "__main__":

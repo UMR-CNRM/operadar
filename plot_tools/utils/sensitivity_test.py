@@ -41,7 +41,7 @@ def sensitivity_test(hydrometeor:str,
                     +f"AR{dictParam['axis_ratio'][0]:.2f}_CANT{dictParam['canting_angle'][0]}_" \
                     +f"{dictParam['density_func'][0]}_Frim{dictParam['riming_fraction'][0]}_"\
                     +f"{dictParam['diel_func'][0]}/{tableName}"
-        dictSettings,Tcol,ELEVcol,P3col,dpolDict,xaxis = read_table(table_path=table_path,
+        dictSettings,Tcol,ELEVcol,Fwcol,dpolDict,xaxis = read_table(table_path=table_path,
                                                                     delim=delim,
                                                                     axeX=axeX,
                                                                     method=method,
@@ -53,7 +53,7 @@ def sensitivity_test(hydrometeor:str,
                     which_dpolVar=which_dpolVar,
                     figAx=axes, method=method,
                     legend=asLegend, subfigRow=asRow,
-                    Fw=Fw, Nc=Nc, Tcol=Tcol, P3col=P3col,
+                    Fw=Fw, Nc=Nc, Tcol=Tcol, Fwcol=Fwcol,
                     ELEVcol=ELEVcol, dpolDict=dpolDict, xaxis=xaxis
                     )
         additional_info = add_common_parameterization(param=dictSettings,
@@ -68,7 +68,7 @@ def sensitivity_test(hydrometeor:str,
                         +f"{base_cfg[hydrometeor]['DSTYfunc']}_" \
                         +f"Frim{base_cfg[hydrometeor]['Frim']}_" \
                         +f"{base_cfg[hydrometeor]['DIEL']}/{tableName}"
-            dictSettings,Tcol,ELEVcol,P3col,dpolDict,xaxis = read_table(table_path=table_path,
+            dictSettings,Tcol,ELEVcol,Fwcol,dpolDict,xaxis = read_table(table_path=table_path,
                                                                         delim=delim,
                                                                         axeX=axeX,
                                                                         method=method,
@@ -78,7 +78,7 @@ def sensitivity_test(hydrometeor:str,
                         which_dpolVar=which_dpolVar,
                         figAx=axes, method=method,
                         legend=asLegend, subfigRow=asRow,
-                        Fw=Fw, Nc=Nc, Tcol=Tcol, P3col=P3col,
+                        Fw=Fw, Nc=Nc, Tcol=Tcol, Fwcol=Fwcol,
                         ELEVcol=ELEVcol, dpolDict=dpolDict,
                         xaxis=xaxis, isRef=True,
                         )
@@ -102,7 +102,7 @@ def sensitivity_test(hydrometeor:str,
         count=0 
         for (arf, ar, cant, dsty, Frim, diel) in combinations:
             table_path = f"{folder_tables}{hydrometeor}/{arf}_AR{ar:.2f}_CANT{cant}_{dsty}_Frim{Frim}_{diel}/{tableName}"
-            dictSettings,Tcol,ELEVcol,P3col,dpolDict,xaxis = read_table(table_path=table_path,
+            dictSettings,Tcol,ELEVcol,Fwcol,dpolDict,xaxis = read_table(table_path=table_path,
                                                                         delim=delim,
                                                                         axeX=axeX,
                                                                         method=method,
@@ -114,7 +114,7 @@ def sensitivity_test(hydrometeor:str,
                                 which_dpolVar=which_dpolVar,
                                 figAx=axes, method=method, moment=moment,
                                 legend=asLegend, subfigRow=asRow,
-                                Fw=Fw, Nc=Nc, Tcol=Tcol, P3col=P3col,
+                                Fw=Fw, Nc=Nc, Tcol=Tcol, Fwcol=Fwcol,
                                 ELEVcol=ELEVcol, dpolDict=dpolDict, xaxis=xaxis,
                                 )
                     count += 1
@@ -130,7 +130,7 @@ def sensitivity_test(hydrometeor:str,
                         +f"{base_cfg[hydrometeor]['DSTYfunc']}_" \
                         +f"Frim{base_cfg[hydrometeor]['Frim']}_" \
                         +f"{base_cfg[hydrometeor]['DIEL']}/{tableName}"
-            dictSettings,Tcol,ELEVcol,P3col,dpolDict,xaxis = read_table(table_path=table_path,
+            dictSettings,Tcol,ELEVcol,Fwcol,dpolDict,xaxis = read_table(table_path=table_path,
                                                                         delim=delim,
                                                                         axeX=axeX,
                                                                         method=method,
@@ -144,7 +144,7 @@ def sensitivity_test(hydrometeor:str,
                                 which_dpolVar=which_dpolVar,
                                 figAx=axes, method=method, moment=moment,
                                 legend=asLegend, subfigRow=asRow,
-                                Fw=Fw, Nc=Nc, Tcol=Tcol, P3col=P3col,
+                                Fw=Fw, Nc=Nc, Tcol=Tcol, Fwcol=Fwcol,
                                 ELEVcol=ELEVcol, dpolDict=dpolDict,
                                 xaxis=xaxis, isRef=True, nbRef=nbRef,
                                 )
@@ -174,7 +174,7 @@ def sensitivity_test(hydrometeor:str,
             count = 0
             for (arf, ar, cant, dsty, Frim, diel) in combinations:
                 table_path = f"{folder_tables}{hydrometeor}/{arf}_AR{ar:.2f}_CANT{cant}_{dsty}_Frim{Frim}_{diel}/{tableName}"
-                dictSettings,Tcol,ELEVcol,P3col,dpolDict,xaxis = read_table(table_path=table_path,
+                dictSettings,Tcol,ELEVcol,Fwcol,dpolDict,xaxis = read_table(table_path=table_path,
                                                                             delim=delim,
                                                                             axeX=axeX,
                                                                             method=method,
@@ -186,7 +186,7 @@ def sensitivity_test(hydrometeor:str,
                                     which_dpolVar=which_dpolVar, moment=moment,
                                     figAx=axes[idxRow,:], method=method,
                                     legend=asLegend, subfigRow=asRow,
-                                    Fw=Fw, Nc=Nc, Tcol=Tcol, P3col=P3col,
+                                    Fw=Fw, Nc=Nc, Tcol=Tcol, Fwcol=Fwcol,
                                     ELEVcol=ELEVcol, dpolDict=dpolDict, xaxis=xaxis,
                                     )
                         count += 1
@@ -202,7 +202,7 @@ def sensitivity_test(hydrometeor:str,
                         +f"{base_cfg[hydrometeor]['DSTYfunc']}_" \
                         +f"Frim{base_cfg[hydrometeor]['Frim']}_" \
                         +f"{base_cfg[hydrometeor]['DIEL']}/{tableName}"
-            dictSettings,Tcol,ELEVcol,P3col,dpolDict,xaxis = read_table(table_path=table_path,
+            dictSettings,Tcol,ELEVcol,Fwcol,dpolDict,xaxis = read_table(table_path=table_path,
                                                                         delim=delim,
                                                                         axeX=axeX,
                                                                         method=method,
@@ -217,7 +217,7 @@ def sensitivity_test(hydrometeor:str,
                                     which_dpolVar=which_dpolVar, moment=moment,
                                     figAx=axes[idxRow,:], method=method,
                                     legend=asLegend, subfigRow=asRow,
-                                    Fw=Fw, Nc=Nc, Tcol=Tcol, P3col=P3col,
+                                    Fw=Fw, Nc=Nc, Tcol=Tcol, Fwcol=Fwcol,
                                     ELEVcol=ELEVcol, dpolDict=dpolDict,
                                     xaxis=xaxis, isRef=True, nbRef=nbRef,
                                     )

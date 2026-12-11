@@ -15,12 +15,12 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import os
 from utils.utils_plot import sample_cmap, select_rows
-from utils.tables import read_table_params, read_table_dataframe
+from utils.tables import read_table_params, read_table_dataframe, is_per_particle, at_concentration
 
 # --- Configuration ---
 micro = "ICE3"
-TmatOption={'S':'David2026PhD','C':'David2026PhD','K':'David2025AMT','Ka':'David2025AMT',
-            'Ku':'David2025AMT','W':'David2025AMT','L':'David2026PhD'}
+# table folder per band: David2026PhD (default configuration, all bands); David2025AMT: C band only
+TmatOption={b: 'David2026PhD' for b in ('L', 'S', 'C', 'X', 'Ku', 'K', 'Ka', 'W')}
 
 plotR = True # True to plot Rayleigh scattering (in addition to Tmatrix)
 band_list = ['C', 'Ku','K', 'Ka', 'W']
@@ -105,10 +105,9 @@ for var in var_list:
                 Tcol = df['Tc'].to_numpy()
                 ELEV = df['ELEV'].to_numpy()
 
-                if plot == 'M':
-                    P3col = df['P3'].to_numpy()
-                else:
-                    P3col = df['Fw'].to_numpy()
+                Fwcol = df['Fw'].to_numpy()
+                # 2-moment species and pristine ice: one particle per m3 as a function of the mean mass M/N
+                per_particle = plot == 'M' and is_per_particle(df)
 
                 vn = {
                     'Zh': df['zhh'].to_numpy(),
@@ -130,23 +129,24 @@ for var in var_list:
                 }
                 vn_R[var]=np.array(vn_R[var], dtype=float)
 
-                x = df[pltX[plot]].to_numpy()
+                x = df['Mmean' if per_particle else pltX[plot]].to_numpy()
 
                 # Gestion des cas spéciaux
                 if typeh in ['wg', 'wh']:
                     for iFw, Fw in enumerate(Fw_list):
-                        ind = select_rows(Tcol, ELEV, P3col, T_dict[typeh], ELEVsel, Fw)
+                        ind = select_rows(Tcol, ELEV, Fwcol, T_dict[typeh], ELEVsel, Fw)
                         label = f"Fw={Fw}"
                         ax[itypeh].plot(x[ind], vn[var][ind], label=label, color=color[band], ls=Fw_ls[iFw], linewidth=3)
-                elif (typeh == 'ii' and plot == 'M') or (plot == 'M' and moments[micro][typeh] == "2M"):
-                    expNcol = np.log10(P3col)
+                elif per_particle:
+                    # N particles per m3 of mean mass M/N: content N M/N, Zh + 10 log10(N), Kdp, Ah, Av times N
+                    ind = select_rows(Tcol, ELEV, Fwcol, T_dict[typeh], ELEVsel, Fwsel)
                     for iN, expN in enumerate(expN_list):
-                        ind = select_rows(Tcol, ELEV, P3col, T_dict[typeh], ELEVsel, 10**expN, logP3=True)
-                        expNsel = expNcol[ind][0]
-                        label = f" expN={expNsel:.1f}"
-                        ax[itypeh].plot(x[ind], vn[var][ind], label=label, color=color[band], ls=N_ls[iN], linewidth=3)
+                        N = 10.0 ** expN
+                        label = f"{band}, expN={expN:.1f}"
+                        ax[itypeh].plot(N * x[ind], at_concentration(var, vn[var][ind], N), label=label,
+                                        color=color[band], ls=N_ls[iN], linewidth=3)
                 else:
-                    ind = select_rows(Tcol, ELEV, P3col, T_dict[typeh], ELEVsel, Fwsel)
+                    ind = select_rows(Tcol, ELEV, Fwcol, T_dict[typeh], ELEVsel, Fwsel)
                     ax[itypeh].plot(x[ind], vn[var][ind], label=band, color=color[band], linewidth=3)
                     if plotR:
                         ax[itypeh].plot(x[ind], vn_R[var][ind], label=f"{band}, Rayleigh", color=color[band], ls='--', linewidth=3)

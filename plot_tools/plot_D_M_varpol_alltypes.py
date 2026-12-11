@@ -15,7 +15,7 @@ import pandas as pd
 import math
 import os
 from utils.utils_plot import select_rows
-from utils.tables import read_table_params, read_table_dataframe
+from utils.tables import read_table_params, read_table_dataframe, is_per_particle, at_concentration
 
 
 micro="ICE3" # ICE3_1M or ICJW_1M
@@ -33,8 +33,8 @@ band,color_list,typeh_list ='C',['b','k','c','g','gray','gray'],['rr','cl','ss',
 #band,color_list,typeh_list ='W',['b','k'],['rr','ii']
 
 listplot=['M'] #,'M']
-#TmatOption={'L':'David2026PhD','C':'David2026PhD','K':'David2025AMT','W':'David2025AMT'}
-TmatOption={'L':'David2025AMT','C':'David2025AMT','K':'David2025AMT','W':'David2025AMT'}
+# table folder per band: David2026PhD (default configuration, all bands); David2025AMT: C band only
+TmatOption={b: 'David2026PhD' for b in ('L', 'S', 'C', 'X', 'Ku', 'K', 'Ka', 'W')}
 pltunit={'D':'mm','M':r'kg m$^{-3}$'}
 pltX={'D':'Deq','M':'M'}
 listvar=['Zh'] #,'Zdr','Kdp'] #,'Rhohv','Ah','Av']
@@ -114,36 +114,31 @@ for plot in listplot:
             df=read_table_dataframe(table)  # NetCDF (<table>.nc) or text table
             Tcol=df['Tc'].to_numpy()
             ELEV=df['ELEV'].to_numpy()
-            if (plot=='M'):
-                P3col=df['P3'].to_numpy()                           
-            else:
-                P3col=df['Fw'].to_numpy()
+            Fwcol=df['Fw'].to_numpy()
+            # 2-moment species and pristine ice: one particle per m3 as a function of the mean mass Mmean = M/N,
+            # set to the concentration Nii (ice) or N2M (other 2-moment species) below
+            per_particle = plot=='M' and is_per_particle(df)
+            N = (Nii if typeh=='ii' else N2M) if per_particle else 1.0
 
             vn['Zh'],vn['Zdr']=df['zhh'].to_numpy(dtype=float),df['zdr'].to_numpy(dtype=float)
             vn['Rhohv'],vn['Kdp']=df['rhohv'].to_numpy(),df['kdp'].to_numpy()
             vn['Ah'],vn['Av']=df['Ah'].to_numpy(),df['Av'].to_numpy()
-            x=df[pltX[plot]].to_numpy()
+            x=df['Mmean'].to_numpy()*N if per_particle else df[pltX[plot]].to_numpy()
+            if per_particle:
+                vn = {v: at_concentration(v, vals, N) for v, vals in vn.items()}
 
             
             if (typeh=='wg' or typeh=='wh'):
                 for iFw,Fw in enumerate(Fw_list):
-                    ind = select_rows(Tcol, ELEV, P3col, T_dict[typeh], ELEVsel, Fw)
-                    label=legend_list[typeh]+" Fw="+str(Fw)+" T="+str(T_dict[typeh])+u'\u00B0C'
+                    ind = select_rows(Tcol, ELEV, Fwcol, T_dict[typeh], ELEVsel, Fw)
+                    label=legend_list[typeh]+(f" N={N:g}" if per_particle else "")+" Fw="+str(Fw)+" T="+str(T_dict[typeh])+u'\u00B0C'
                     ax[ivar].plot(x[ind],vn[var][ind],label = label,color=color_list[itypeh],ls=Fw_ls[iFw],linewidth=lw)#,s=0.5)
                 if (ivar==2):
                     ax[ivar].legend(loc = 'best',fontsize=pol_legend)   
             else:                
-                if plot=='M' and (typeh=='ii' or moments[micro][typeh]=="2M") :
-                    # P3 is the number concentration: closest value to Nii (ice) or N2M (other 2-moment species)
-                    Nsel = Nii if typeh=='ii' else N2M
-                    ind = select_rows(Tcol, ELEV, P3col, T_dict[typeh], ELEVsel, Nsel, logP3=True)
-                    P3sel=P3col[ind][0]
-                    label=legend_list[typeh]+" N="+str(P3sel)+" T="+str(T_dict[typeh])+u'\u00B0C'
-                    ax[ivar].plot(x[ind],vn[var][ind],label = label,color=color_list[itypeh],linewidth=lw)#,s=0.5)  
-                else:
-                    label=legend_list[typeh]+" T="+str(T_dict[typeh])+u'\u00B0C'
-                    ind = select_rows(Tcol, ELEV, P3col, T_dict[typeh], ELEVsel, Fwsel)           
-                    ax[ivar].plot(x[ind],vn[var][ind],label = label,color=color_list[itypeh],linewidth=lw)#,s=0.5)               
+                label=legend_list[typeh]+(f" N={N:g}" if per_particle else "")+" T="+str(T_dict[typeh])+u'\u00B0C'
+                ind = select_rows(Tcol, ELEV, Fwcol, T_dict[typeh], ELEVsel, Fwsel)
+                ax[ivar].plot(x[ind],vn[var][ind],label = label,color=color_list[itypeh],linewidth=lw)               
                 
             #end choice wg
         # end loop over typeh          

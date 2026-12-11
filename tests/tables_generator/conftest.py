@@ -243,7 +243,7 @@ def _render():
 <title>Table generator tests</title><style>{CSS}</style></head><body><main>
 <h1>Table generator &mdash; test report</h1>
 <p class="lead">Automatic checks of <code>tables_generator/</code> (Tmat: scattering per diameter,
-TmatInt: integration over the size distribution) and of <code>generate_tables.sh</code>.
+tmat_integration.py: integration over the size distribution) and of <code>generate_tables.sh</code>.
 Each card says what is checked, the result and, for physics checks, a plot of what was compared.</p>
 <div class="summary">"""]
     for k in STATUS:

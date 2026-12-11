@@ -53,14 +53,21 @@ def test_rhohv_capped_at_one():
     assert rhohv_of_sum([species(1., 1., 1.0008)]) == 1.
 
 
-# The ice tables are computed as a function of the concentration for every scheme: 1-moment ice of ICJW and
-# LIMC must use the concentration, as ICE3 (before Nov. 2026 only 'ICE3' and a misspelled 'IJW' did)
-@pytest.mark.parametrize("micro", ["ICE3", "ICJW", "LIMA", "LIMC"])
-def test_ice_uses_the_concentration_column_for_every_scheme(micro):
-    from operadar.utils.formats_data import Fw_or_Nc
-    conc, fw = np.array([800.]), np.array([0.])
-    moments = {'ii': 2 if micro == "LIMA" else 1, 'rr': 2 if micro.startswith("LIM") else 1, 'ss': 1}
-    field, col = Fw_or_Nc(moments, 'ii', conc, fw, micro)
-    assert col == 'Nc' and field is conc
-    assert Fw_or_Nc(moments, 'ss', conc, fw, micro)[1] == 'Fw'
-    assert Fw_or_Nc(moments, 'rr', conc, fw, micro)[1] == ('Nc' if micro.startswith("LIM") else 'Fw')
+# The ice tables are per particle (coefficients of one particle as a function of the mean mass M/N, times the
+# concentration) for every scheme, as the 2-moment tables: a table of the former layout (concentration axis N,
+# made before 12/2026) is refused with a message (before Nov. 2026 only 'ICE3' and a misspelled 'IJW' used the
+# concentration for 1-moment ice)
+@pytest.mark.parametrize("micro, h, moment", [("ICE3", "ii", 1), ("ICJW", "ii", 1), ("LIMA", "ii", 2),
+                                               ("LIMC", "ii", 1), ("LIMA", "rr", 2)])
+def test_tables_of_the_former_two_moment_layout_are_refused(tmp_path, micro, h, moment):
+    import xarray as xr
+    from operadar.read.lookup_tables import read_and_extract_tables_content
+    grid = dict(Tc=[0.], ELEV=[0.], N=[1., 10.], M=[1e-4, 1e-3])
+    ds = xr.Dataset({"sighh": (list(grid), np.ones((1, 1, 2, 2)))}, coords=grid,
+                    attrs=dict(LAM=53.2, Tcmin=0., Tcstep=1., Tcmax=0., ELEVmin=0., ELEVstep=1., ELEVmax=0.,
+                               Fwmin=0., Fwstep=0.1, Fwmax=0., expMmin=-4., expMstep=1., expMmax=-3.,
+                               expCCmin=0., expCCstep=1., expCCmax=1.))
+    ds.to_netcdf(tmp_path / f"TmatCoefInt_{micro}_{moment}M_C{h}.nc")
+    with pytest.raises(ValueError, match="former layout"):
+        read_and_extract_tables_content(band="C", hydrometeors=[h], moments={h: moment}, scheme=micro,
+                                        dpol2add=["Zh"], path_table=f"{tmp_path}/", verbose=False)

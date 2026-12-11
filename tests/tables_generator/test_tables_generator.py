@@ -7,7 +7,8 @@ Run from the repository root with:
 then open tests/tables_generator/report/test_report.html (see README.md in this folder).
 
 Fortran tests need gfortran and a LAPACK/refBLAS build (LAPACK_DIR, default
-tables_generator/src/libFortran/lapack); they are skipped otherwise.
+tables_generator/src/libFortran/lapack); they are skipped otherwise. The integration over the PSD
+(tables_generator/src/tmat_integration.py) needs numpy, scipy, xarray and netCDF4.
 
 Tests marked xfail(strict=True) document known bugs: they fail until the bug is fixed,
 then are reported as "BUG FIXED?" as a reminder to remove the marker. (None at the moment.)
@@ -47,7 +48,7 @@ def binaries(tmp_path_factory):
 
 @pytest.fixture
 def sandbox(tmp_path, binaries):
-    return Sandbox(tmp_path / "gen", *binaries)
+    return Sandbox(tmp_path / "gen", binaries)
 
 
 def water_K2(tk, freq):
@@ -229,8 +230,8 @@ class TestParameterFiles:
     def test_mass_diameter_constants_consistent_between_schemes(self, report):
         """The mass-diameter coefficients a, b of each species are identical in all *_constants.txt files.
 
-        Tmat (scattering per diameter) always reads a, b from ICE3_constants.txt whereas TmatInt integrates
-        with the constants of the chosen scheme, so a per-diameter table is only valid for every scheme
+        Tmat (scattering per diameter) always reads a, b from ICE3_constants.txt whereas tmat_integration.py
+        integrates with the constants of the chosen scheme, so a per-diameter table is only valid for every scheme
         if a and b are the same."""
         def ab(f):
             rows = [l.split() for l in (PARAM / f).read_text().splitlines()[1:] if l.strip()]
@@ -259,7 +260,7 @@ class TestTmat:
 
     def test_tmat_header_roundtrip(self, sandbox):
         """The TmatCoefDiff file has the expected header and rows ordered Tc > ELEV > Fw > D,
-        which is the order TmatInt relies on to find a row."""
+        which is the order of the NetCDF conversion (dimensions Tc, ELEV, Fw, D)."""
         path = sandbox.run_tmat(default_param(Tcmin=-5.0, Tcmax=5.0, Tcstep=5.0, ELEVmax=10.0, ELEVstep=10.0))
         h = read_coefdiff_header(path)
         assert float(h["Tcmin"]) == -5.0 and float(h["Tcmax"]) == 5.0 and float(h["ELEVmax"]) == 10.0
@@ -563,7 +564,7 @@ class TestTmat:
     def test_tmat_fails_without_type_subfolder(self, tmp_path, binaries):
         """Tmat writes into tables/<type>/ and stops if that folder is missing, which is why
         generate_tables.sh must create it (see section 5)."""
-        sb = Sandbox(tmp_path / "gen", *binaries)
+        sb = Sandbox(tmp_path / "gen", binaries)
         (sb.root / "param" / "tmp_config").write_text(format_param(default_param()))
         r = subprocess.run(["./Tmat"], cwd=sb.root / "src", capture_output=True, text=True, timeout=60)
         assert not (sb.root / "tables" / "rr").exists()
@@ -586,30 +587,30 @@ def ice3_rain_moments(M):
 
 @pytest.fixture(scope="module")
 def sphere_rain_table(tmp_path_factory, binaries):
-    sb = Sandbox(tmp_path_factory.mktemp("int") / "gen", *binaries)
+    sb = Sandbox(tmp_path_factory.mktemp("int") / "gen", binaries)
     diff = sb.run_tmat(default_param(band="S", ARfunc="CNST", ARcnst=1.0, expDmin=-2.0, expDmax=0.9,
                                      expDstep=0.02))
-    return read_coefint(sb.run_tmatint(diff, "t", "rr", "S"))
+    return read_coefint(sb.integrate(diff, "t", "rr", "S"))
 
 
 @pytest.fixture(scope="module")
 def graupel_tables(tmp_path_factory, binaries):
-    sb = Sandbox(tmp_path_factory.mktemp("gr") / "gen", *binaries)
+    sb = Sandbox(tmp_path_factory.mktemp("gr") / "gen", binaries)
     common = dict(band="C", ARcnst=0.8, Tcmin=0.0, Tcmax=0.0, expDmin=-1.0, expDmax=1.4, expDstep=0.02)
     wg = sb.run_tmat(default_param(type="wg", DIEL="LBwetgr", ARfunc="RYwg", Fwmin=0.0, Fwmax=0.5,
                                    Fwstep=0.5, **common))
     gg = sb.run_tmat(default_param(type="gg", DIEL="RY19dry", ARfunc="RYdg", **common))
-    _, rwg = read_coefint(sb.run_tmatint(wg, "t", "wg", "C"))
-    _, rgg = read_coefint(sb.run_tmatint(gg, "t", "gg", "C"))
+    _, rwg = read_coefint(sb.integrate(wg, "t", "wg", "C"))
+    _, rgg = read_coefint(sb.integrate(gg, "t", "gg", "C"))
     return rwg, rgg
 
 
 @needs_fortran
-class TestTmatInt:
-    """3. TmatInt: integration over the particle size distribution (TmatCoefInt tables)
+class TestIntegration:
+    """3. tmat_integration.py: integration over the particle size distribution (TmatCoefInt tables)
 
-    TmatInt sums the per-diameter coefficients over the ICE3/LIMA size distribution for each
-    content M. For Rayleigh spheres with an exponential distribution, Z and the rain rate have
+    tmat_integration.py sums the per-diameter coefficients over the ICE3/LIMA size distribution for each
+    content M (2-moment tables: for each mean mass M/N, coefficients of one particle). For Rayleigh spheres with an exponential distribution, Z and the rain rate have
     exact formulas, which gives a direct check of the integration.
     """
 
@@ -633,7 +634,7 @@ class TestTmatInt:
         za, ra = zip(*(ice3_rain_moments(x) for x in m))
         with report.figure("Rain spheres, S band, ICE3: table vs exact formula", ncols=2) as ax:
             g = [x * 1e3 for x in m]
-            ax[0].semilogx(g, col(rows, "zhhR"), label="TmatInt (Rayleigh)")
+            ax[0].semilogx(g, col(rows, "zhhR"), label="table (Rayleigh)")
             ax[0].semilogx(g, za, "--", label="exact")
             ax[0].set(xlabel="rain content (g/m3)", ylabel="Zh (dBZ)")
             ax[1].semilogx(g, [a - b for a, b in zip(col(rows, "zhhR"), za)], label="Zh error (dB)")
@@ -650,7 +651,7 @@ class TestTmatInt:
     def test_integrated_rain_variables_increase_with_content(self, sandbox, report):
         """Oblate rain at C band: Zh, Zdr, Kdp and Ah increase with the rain content (up to 10 g/m3)."""
         diff = sandbox.run_tmat(default_param(band="C", expDmin=-2.0, expDmax=0.9, expDstep=0.02))
-        _, rows = read_coefint(sandbox.run_tmatint(diff, "t", "rr", "C"))
+        _, rows = read_coefint(sandbox.integrate(diff, "t", "rr", "C"))
         rows = [r for r in rows if r["M"] <= 1e-2]
         g = [r["M"] * 1e3 for r in rows]
         with report.figure("Rain at C band, 10 C, ICE3", nrows=2, ncols=2, height=3.0) as ax:
@@ -663,44 +664,41 @@ class TestTmatInt:
             assert all(b >= a for a, b in zip(v, v[1:])), k
 
     def test_two_moment_ice_reflectivity_trends(self, sandbox, report):
-        """Two-moment pristine ice: the table covers 91 concentrations (10^0 to 10^9 m-3), and for the same
-        mass, fewer (hence bigger) crystals give a higher Zh."""
+        """Two-moment pristine ice: the table holds the coefficients of one crystal as a function of the mean mass
+        M/N, so Zh(M, N) = zhh(M/N) + 10 log10(N). For the same mass, fewer (hence bigger) crystals give a higher
+        Zh: with 100 times fewer crystals (mean mass x 100), zhh of one crystal increases by more than 20 dB, so
+        Zh(M, N/100) > Zh(M, N) (Rayleigh, Z ~ M^2 / N: zhh + 40 dB, Zh + 20 dB)."""
         diff = sandbox.run_tmat(default_param(type="ii", band="C", DIEL="RY19dry", ARfunc="CNST", ARcnst=1.0,
                                               Tcmin=-20.0, Tcmax=-20.0, expDmin=-2.0, expDmax=0.5, expDstep=0.05))
-        _, rows = read_coefint(sandbox.run_tmatint(diff, "t", "ii", "C"))
-        by_n = {}
-        for r in rows:
-            by_n.setdefault(r["P3"], []).append(r)
-        with report.figure("Pristine ice at C band, -20 C (Rayleigh column)") as ax:
-            for n in sorted(by_n)[20::20]:
-                rr = [r for r in by_n[n] if r["zhhR"] > -100]
-                ax.semilogx([r["M"] * 1e3 for r in rr], col(rr, "zhhR"), label=f"N = {n:.0e} m-3")
-            ax.set(xlabel="ice content (g/m3)", ylabel="Zh (dBZ)")
-        assert len(by_n) == 91
-        n_lo, n_hi = sorted(by_n)[40], sorted(by_n)[60]
-        for lo, hi in zip(by_n[n_lo], by_n[n_hi]):
-            assert lo["M"] == hi["M"]
-            if 1e-6 <= lo["M"] <= 1e-4:
-                assert lo["zhhR"] > hi["zhhR"]
+        attrs, rows = read_coefint(sandbox.integrate(diff, "t", "ii", "C"))
+        assert attrs["layout"] == "per_particle" and attrs["moments"] == 2
+        rows = [r for r in rows if r["zhhR"] > -900]
+        m, z = col(rows, "M"), col(rows, "zhhR")
+        M = 1e-5  # kg m-3
+        with report.figure("Pristine ice at C band, -20 C (Rayleigh column), 0.01 g m-3") as ax:
+            n = [M / x for x in m]
+            ax.semilogx(n, [a + 10 * math.log10(b) for a, b in zip(z, n)])
+            ax.set(xlabel="N (m-3)", ylabel="Zh (dBZ)")
+        step = round(2 / attrs["expMmeanstep"])  # 2 decades of mean mass
+        dz = [b - a for a, b in zip(z, z[step:]) if a > -200]
+        assert len(dz) > 50 and all(d > 20 for d in dz)
 
     def test_two_moment_table_with_several_liquid_fractions(self, sandbox, report):
-        """A 2-moment species (LIMA rain) integrated from a T-matrix table that also contains other liquid
-        fractions gives the same result as from a table with Fw = 0 only (rows used to be read at the wrong place)."""
-        # two temperatures: with one temperature and one elevation the wrong row index happened to be right
+        """A 2-moment dry species (LIMA rain) integrated from a T-matrix table that also contains other liquid
+        fractions gives the same result as from a table with Fw = 0 only (the coefficients of Fw = 0 are used)."""
         common = dict(band="C", Tcmin=0.0, Tcmax=10.0, Tcstep=10.0, expDmin=-2.0, expDmax=0.9, expDstep=0.05)
         one = sandbox.run_tmat(default_param(**common))
-        _, r1 = read_coefint(sandbox.run_tmatint(one, "a", "rr", "C", micro="LIMA", moment="2M"))
+        _, r1 = read_coefint(sandbox.integrate(one, "a", "rr", "C", scheme="LIMA", moment="2M"))
         two = sandbox.run_tmat(default_param(Fwmin=0.0, Fwmax=0.5, Fwstep=0.5, **common))
-        _, r2 = read_coefint(sandbox.run_tmatint(two, "b", "rr", "C", micro="LIMA", moment="2M"))
-        n = sorted({r["P3"] for r in r1})[50]  # 1e5 m-3
-        with report.figure("LIMA rain (2 moments), N = 1e5 m-3, C band, 10 C") as ax:
+        _, r2 = read_coefint(sandbox.integrate(two, "b", "rr", "C", scheme="LIMA", moment="2M"))
+        with report.figure("LIMA rain (2 moments, one drop per m3), C band, 10 C") as ax:
             for rows, lab, st in ((r1, "T-matrix table with Fw = 0 only", "-"), (r2, "table with Fw = 0 and 0.5", "--")):
-                rows = [r for r in rows if r["P3"] == n and r["Tc"] == 10.0]
-                ax.semilogx([r["M"] * 1e3 for r in rows], col(rows, "zhh"), st, label=lab)
-            ax.set(xlabel="rain content (g/m3)", ylabel="Zh (dBZ)")
+                rows = [r for r in rows if r["Tc"] == 10.0 and r["zhh"] > -900]
+                ax.semilogx([r["M"] for r in rows], col(rows, "zhh"), st, label=lab)
+            ax.set(xlabel="mean mass M/N (kg)", ylabel="Zh of one drop per m3 (dBZ)")
         assert len(r1) == len(r2)
         for a, b in zip(r1, r2):
-            assert a["zhh"] == b["zhh"] and a["kdp"] == b["kdp"], (a["M"], a["P3"])
+            assert a["zhh"] == b["zhh"] and a["kdp"] == b["kdp"], (a["M"], a["Tc"])
 
     def test_snow_lower_diameter_limit(self, sandbox, report):
         """ICE3 snow at C band, -10 C: with the diameter range starting at 0.01 mm, Zh increases with the content
@@ -715,7 +713,7 @@ class TestTmatInt:
         res = {}
         for dmin in (-1.0, -2.0):
             diff = sandbox.run_tmat(default_param(expDmin=dmin, **common))
-            res[dmin] = read_coefint(sandbox.run_tmatint(diff, f"d{int(-dmin)}", "ss", "C"))[1]
+            res[dmin] = read_coefint(sandbox.integrate(diff, f"d{int(-dmin)}", "ss", "C"))[1]
         with report.figure("ICE3 snow, C band, -10 C: effect of the smallest diameter of the table") as ax:
             for dmin, rows in res.items():
                 rows = [r for r in rows if r["zhh"] > -60]
@@ -728,19 +726,18 @@ class TestTmatInt:
         old = {r["M"]: r["zhh"] for r in res[-1.0]}
         assert all(abs(r["zhh"] - old[r["M"]]) < 0.1 for r in res[-2.0] if 3e-4 <= r["M"] <= 3e-3)
 
-    def test_unknown_type_gives_clear_error(self, sandbox):
-        """TmatInt stops with a clear message (instead of a Fortran end-of-file crash) when the type is not in
-        the constants file."""
-        r = subprocess.run([str(sandbox.root / "src" / "TmatInt"), str(sandbox.root / "src"), "t", "zz", "C",
-                            "ICE3", "1M"], capture_output=True, text=True, timeout=30)
+    def test_unknown_type_gives_clear_error(self, tmp_path):
+        """tmat_integration.py stops with a clear message when the type is not in the constants file."""
+        r = subprocess.run([sys.executable, str(SRC / "tmat_integration.py"), str(tmp_path), "zz", "C", "ICE3", "1M"],
+                           capture_output=True, text=True, timeout=60)
         assert r.returncode != 0 and "not found" in r.stderr
 
     def test_wet_graupel_integration_without_water_equals_dry_graupel(self, graupel_tables, report):
         """Integrated wet graupel with Fw = 0 equals dry graupel (within 0.02 dB for M >= 0.1 g/m3),
         and melting graupel (Fw = 0.5) is brighter than dry graupel."""
         rwg, rgg = graupel_tables
-        dry_part = [r for r in rwg if r["P3"] == 0.0]
-        wet_part = [r for r in rwg if r["P3"] == 0.5]
+        dry_part = [r for r in rwg if r["Fw"] == 0.0]
+        wet_part = [r for r in rwg if r["Fw"] == 0.5]
         with report.figure("Graupel at C band, 0 C, ICE3") as ax:
             for rows, lab, st in ((rgg, "dry graupel (gg)", "-"), (dry_part, "wet graupel, Fw = 0", "--"),
                                   (wet_part, "wet graupel, Fw = 0.5", "-")):
@@ -760,7 +757,7 @@ class TestTmatInt:
         within 0.02 dB down to 10^-7 kg/m3 (wet species used to be rescaled to the full content M,
         dry ones not: all species now keep the mass inside the diameter range of the table)."""
         rwg, rgg = graupel_tables
-        dry_part = [r for r in rwg if r["P3"] == 0.0]
+        dry_part = [r for r in rwg if r["Fw"] == 0.0]
         with report.figure("Zh(wet graupel, Fw = 0) - Zh(dry graupel)") as ax:
             pts = [(a["M"] * 1e3, a["zhh"] - b["zhh"]) for a, b in zip(dry_part, rgg) if a["zhh"] > -100]
             ax.semilogx(*zip(*pts))
@@ -770,50 +767,28 @@ class TestTmatInt:
 
 
 # =============================================================================================
-PSD_DRIVER = """
-program t
-  implicit none
-  real*8 :: lamb, n
-  real :: d
-  integer :: i
-  do i = 0, 40
-    d = 1e-4 * 10**(i*0.05)
-    ! first call with another content, to leave a different value in lamb (as in TmatInt loops)
-    call PSD(1e-6, d, 273.15, 'ICE3', 0.0, 'rr', 524., 3., 1., 1., 8e6, -1., 15., 1, lamb, n)
-    call PSD(%(M)s, d, 273.15, 'ICE3', 0.0, 'rr', 524., 3., 1., 1., 8e6, -1., 15., 1, lamb, n)
-    write(*,'(3ES24.15)') d, lamb, n
-  end do
-end program
-"""
-
-
-@pytest.mark.skipif(shutil.which("gfortran") is None, reason="gfortran not available")
 class TestPSD:
-    """4. PSD subroutine of TmatrixIntegration.f90
+    """4. PSD of tmat_integration.py
 
-    The PSD subroutine is compiled alone with a small driver program and compared with the
-    analytic Marshall-Palmer distribution used by ICE3 for rain.
+    The PSD of the integration is compared with the analytic Marshall-Palmer distribution used by ICE3 for rain.
     """
 
-    def test_psd_ice3_rain_marshall_palmer(self, tmp_path, report):
-        """For ICE3 rain at 1 g/m3, PSD returns N(D) = 8e6 exp(-lambda D) (m-4), whatever was computed
-        in the previous call (No used to be computed from the lambda of the previous call)."""
-        src = (SRC / "TmatrixIntegration.f90").read_text()
-        (tmp_path / "psd.f90").write_text(PSD_DRIVER % dict(M="1e-3") + "\n" + src[src.index("SUBROUTINE PSD("):])
-        subprocess.run(["gfortran", "-O0", "-w", "psd.f90", "-o", "psd"], cwd=tmp_path, check=True,
-                       capture_output=True)
-        out = subprocess.run(["./psd"], cwd=tmp_path, check=True, capture_output=True, text=True).stdout
-        d, lamb, n = zip(*(map(float, l.split()) for l in out.splitlines()))
+    def test_psd_ice3_rain_marshall_palmer(self, report):
+        """For ICE3 rain at 1 g/m3, the PSD is N(D) = 8e6 exp(-lambda D) (m-4)."""
+        pytest.importorskip("scipy")
+        sys.path.insert(0, str(SRC))
+        import tmat_integration as ti
+        k = ti.read_constants("ICE3", "rr")
+        d = np.array([1e-4 * 10 ** (i * 0.05) for i in range(41)])
+        n = ti.psd(1e-3, d, 273.15, "ICE3", None, 1.0, "rr", k, 1)
         p = ICE3_RAIN
         lam_ref = (1e-3 / (p["a"] * p["C"] * 6)) ** (1 / (p["X"] - p["b"]))
-        n_ref = [p["C"] * math.exp(-lam_ref * x) for x in d]
+        n_ref = p["C"] * np.exp(-lam_ref * d)
         with report.figure("ICE3 rain size distribution at 1 g/m3") as ax:
-            ax.semilogy([x * 1e3 for x in d], n, label="PSD subroutine")
-            ax.semilogy([x * 1e3 for x in d], n_ref, "--", label="Marshall-Palmer (exact)")
+            ax.semilogy(d * 1e3, n, label="tmat_integration.psd")
+            ax.semilogy(d * 1e3, n_ref, "--", label="Marshall-Palmer (exact)")
             ax.set(xlabel="D (mm)", ylabel="N(D) (m-4)")
-        assert lamb[0] == pytest.approx(lam_ref, rel=1e-5)
-        for a, b in zip(n, n_ref):
-            assert a == pytest.approx(b, rel=1e-4)
+        np.testing.assert_allclose(n, n_ref, rtol=1e-9)
 
 
 # =============================================================================================
@@ -827,11 +802,24 @@ tmin=$(sed -n 's/^Tcmin://p' "$1"); tmax=$(sed -n 's/^Tcmax://p' "$1"); tstep=$(
   for ((i=$4; i<=$5; i++)); do echo "row $i"; done; } > "$2"
 { echo r1; for ((i=$4; i<=$5; i++)); do echo "resu $i"; done; } > "$3"
 """
-FAKE_TMATINT = """#!/bin/bash
-# mimics TmatInt <exec_dir> <repo> <type> <band> <micro> <moment> <first Tc> <last Tc> <output>
-echo "$@" >> $1/../calls_tmatint
-[ -f $1/../tables/$2/TmatCoefDiff_$4$3 ] || { echo "missing CoefDiff" >&2; exit 2; }
-{ echo i1; echo i2; echo i3; for ((i=$7; i<=$8; i++)); do echo "int $i"; done; } > "$9"
+FAKE_PYTHON = """#!/bin/bash
+# mimics the Python of generate_tables.sh (variable PYTHON):
+#   -c "import ...": the check of the modules, always OK
+#   .../table_io.py to-netcdf <table> [--keep-text]: <table>.nc = copy of the text table
+#   .../tmat_integration.py <folder> <type> <band> <scheme> <moment> [...] --jobs N --out <file>: a small file
+[ "$1" = "-c" ] && exit 0
+gen=$(cd "$(dirname "$0")/.." && pwd)
+case "$1" in
+  *table_io.py)
+    cp "$3" "$3.nc" || exit 2
+    [ "$4" = "--keep-text" ] || rm -f "$3" ;;
+  *tmat_integration.py)
+    echo "${@:2}" >> "$gen/calls_int"
+    [ -f "$2/TmatCoefDiff_$4$3.nc" ] || { echo "missing CoefDiff" >&2; exit 2; }
+    out=""; prev=""
+    for a in "$@"; do [ "$prev" = "--out" ] && out="$a"; prev="$a"; done
+    echo "int $3 $5 $6" > "$out" ;;
+esac
 """
 HYDRO_LIST = ["cs", "cl", "rr", "ii", "ss", "gg", "hh", "wg", "wh"]
 
@@ -844,38 +832,39 @@ def script_root(tmp_path):
     (gen / "tables").mkdir()
     shutil.copytree(PARAM, gen / "param")
     shutil.copy(REPO / "generate_tables.sh", root)
-    for name, body in (("Tmat", FAKE_TMAT), ("TmatInt", FAKE_TMATINT)):
+    for name, body in (("Tmat", FAKE_TMAT), ("python", FAKE_PYTHON)):
         f = gen / "src" / name
         f.write_text(body)
         f.chmod(f.stat().st_mode | stat.S_IEXEC)
     return root
 
 
-def run_script(root, *args, text=True, env=None):
-    """Run generate_tables.sh; with text=True (default) the tables stay text files (--text), since the fake
-    programs write placeholder files that cannot be converted to NetCDF."""
-    extra = ["--text"] if text else []
-    return subprocess.run(["bash", "generate_tables.sh", *args, *extra], cwd=root, capture_output=True, text=True,
+def run_script(root, *args, env=None, fake_python=True):
+    """Run generate_tables.sh; with fake_python=True (default) the NetCDF conversion and the integration are done
+    by a fake Python (FAKE_PYTHON), since the fake Tmat writes placeholder tables."""
+    if fake_python:
+        env = dict(os.environ if env is None else env, PYTHON=str(root / "tables_generator" / "src" / "python"))
+    return subprocess.run(["bash", "generate_tables.sh", *args], cwd=root, capture_output=True, text=True,
                           timeout=120, env=env)
 
 
 class TestGenerateTablesScript:
     """5. generate_tables.sh
 
-    The script is run in a temporary copy of the repository where Tmat and TmatInt are replaced by
-    small fake programs that only create the expected files (and fail like the real ones when an
-    input is missing). This checks the options and the file handling of the script in a second,
+    The script is run in a temporary copy of the repository where Tmat and the Python (NetCDF conversion,
+    tmat_integration.py) are replaced by small fake programs that only create the expected files (and fail like
+    the real ones when an input is missing). This checks the options and the file handling of the script in a second,
     without computing any table.
     """
 
     def test_parallel_blocks_are_concatenated_in_order(self, script_root, report):
-        """With -j 4, Tmat and TmatInt are each run as 4 processes on consecutive blocks of temperatures and
-        their outputs are joined in temperature order, with the header written once."""
+        """With -j 4, Tmat is run as 4 processes on consecutive blocks of temperatures and their outputs are
+        joined in temperature order, with the header written once; the table is converted to NetCDF and
+        integrated once per scheme with 4 processes (tmat_integration.py --jobs 4)."""
         run_script(script_root, "--David2025AMT", "--band", "C", "-j", "4")
         gen = script_root / "tables_generator"
         calls = (gen / "calls_tmat").read_text().splitlines()
-        lines = (gen / "tables" / "David2025AMT" / "TmatCoefDiff_Crr").read_text().splitlines()
-        ilines = (gen / "tables" / "David2025AMT" / "TmatCoefInt_ICE3_1M_Crr").read_text().splitlines()
+        lines = (gen / "tables" / "David2025AMT" / "TmatCoefDiff_Crr.nc").read_text().splitlines()
         prm = dict(l.split(":", 1) for l in (PARAM / "TmatParam_Crr_David2025AMT").read_text().splitlines() if ":" in l)
         tc = [prm["Tcmin"], prm["Tcstep"], prm["Tcmax"]]
         ntc = round((float(tc[2]) - float(tc[0])) / float(tc[1])) + 1
@@ -885,9 +874,10 @@ class TestGenerateTablesScript:
         assert sum("Crr" in c for c in calls) == 4
         assert lines[0] == "h1" and lines[2] == "h3" and lines[1].split()[11:] == tc
         assert lines[3:] == [f"row {i}" for i in range(ntc)]
-        tmatint_rr = [c for c in (gen / "calls_tmatint").read_text().splitlines() if " rr " in c]
-        assert len(tmatint_rr) == 4 * len({c.split()[4] for c in tmatint_rr})  # 4 blocks per scheme
-        assert ilines == ["i1", "i2", "i3"] + [f"int {i}" for i in range(ntc)]
+        assert not (gen / "tables" / "David2025AMT" / "TmatCoefDiff_Crr").exists()  # text file deleted
+        int_rr = [c.split() for c in (gen / "calls_int").read_text().splitlines() if c.split()[1] == "rr"]
+        assert sorted(c[3] for c in int_rr) == ["ICE3", "LIMA"]
+        assert all(c[c.index("--jobs") + 1] == "4" for c in int_rr)
 
     def test_hail_skipped_at_high_bands(self, script_root, report):
         """Hail and wet hail are not computed at Ku, K, Ka and W (SKIP_TYPES in the script), but are at C."""
@@ -917,7 +907,7 @@ class TestGenerateTablesScript:
         assert r.returncode == 0, r.stdout + r.stderr
         assert "alias for --David2026PhD" in r.stdout
         tables = script_root / "tables_generator" / "tables"
-        assert (tables / "David2026PhD" / "TmatCoefInt_ICE3_1M_Crr").exists()
+        assert (tables / "David2026PhD" / "TmatCoefInt_ICE3_1M_Crr.nc").exists()
         assert not (tables / "default").exists()
 
     def test_default_on_band_without_files_gives_available_bands(self, script_root):
@@ -930,7 +920,7 @@ class TestGenerateTablesScript:
         assert "PROCESSING" not in r.stdout
 
     def test_script_stops_if_programs_not_compiled(self, script_root):
-        """Tmat and TmatInt are not in git: without them the script stops at once and says how to compile them."""
+        """Tmat is not in git: without it the script stops at once and says how to compile it."""
         (script_root / "tables_generator" / "src" / "Tmat").unlink()
         r = run_script(script_root, "--David2025AMT", "--band", "C")
         assert r.returncode != 0 and "Tmat not found" in r.stdout and "make -f makefile_createTable" in r.stdout
@@ -942,9 +932,9 @@ class TestGenerateTablesScript:
         r = run_script(script_root, "--David2025AMT", "--band", "C")
         out = script_root / "tables_generator" / "tables" / "David2025AMT"
         report.table("Tables produced", ["type", "TmatCoefDiff", "TmatCoefInt"],
-                     [[h, "yes" if (out / f"TmatCoefDiff_C{h}").exists() else "no",
-                       "yes" if (out / f"TmatCoefInt_ICE3_1M_C{h}").exists() else "no"] for h in HYDRO_LIST])
-        missing = [h for h in HYDRO_LIST if not (out / f"TmatCoefInt_ICE3_1M_C{h}").exists()]
+                     [[h, "yes" if (out / f"TmatCoefDiff_C{h}.nc").exists() else "no",
+                       "yes" if (out / f"TmatCoefInt_ICE3_1M_C{h}.nc").exists() else "no"] for h in HYDRO_LIST])
+        missing = [h for h in HYDRO_LIST if not (out / f"TmatCoefInt_ICE3_1M_C{h}.nc").exists()]
         assert not missing, f"no table produced for {missing}"
 
     def test_predefined_mode_works_when_type_folders_exist(self, script_root):
@@ -954,18 +944,22 @@ class TestGenerateTablesScript:
         run_script(script_root, "--David2025AMT", "--band", "C")
         out = script_root / "tables_generator" / "tables" / "David2025AMT"
         for h in HYDRO_LIST:
-            assert (out / f"TmatCoefDiff_C{h}").exists() and (out / f"TmatCoefInt_ICE3_1M_C{h}").exists(), h
+            assert (out / f"TmatCoefDiff_C{h}.nc").exists() and (out / f"TmatCoefInt_ICE3_1M_C{h}.nc").exists(), h
 
     def test_predefined_mode_reuses_existing_tables(self, script_root):
-        """Tables already present in tables/David2025AMT/ are reused: Tmat and TmatInt are not run again."""
+        """Tables already present in tables/David2025AMT/ are reused: Tmat and the integration are not run
+        again."""
         out = script_root / "tables_generator" / "tables" / "David2025AMT"
         out.mkdir()
         for h in HYDRO_LIST:
-            (out / f"TmatCoefDiff_C{h}").write_text("x")
-            (out / f"TmatCoefInt_ICE3_1M_C{h}").write_text("x")
-        run_script(script_root, "--David2025AMT", "--band", "C")
+            (out / f"TmatCoefDiff_C{h}.nc").write_text("x")
+            prm = (PARAM / f"TmatParam_C{h}_David2025AMT").read_text().splitlines()
+            for scheme in ("ICE3", "LIMA"):
+                moment = next(l.split(":")[1] for l in prm if l.startswith(scheme + ":"))
+                (out / f"TmatCoefInt_{scheme}_{moment}_C{h}.nc").write_text("x")
+        r = run_script(script_root, "--David2025AMT", "--band", "C")
         assert not (script_root / "tables_generator" / "calls_tmat").exists()
-        assert not (script_root / "tables_generator" / "calls_tmatint").exists()
+        assert not (script_root / "tables_generator" / "calls_int").exists(), r.stdout
 
     def test_newconf_mode_runs_generator(self, script_root, report):
         """'--newConf myconf --band C' copies each base file TmatParam_C<type> to TmatParam_C<type>_myconf and
@@ -975,18 +969,19 @@ class TestGenerateTablesScript:
         out = gen / "tables" / "myconf"
         report.table("Files produced", ["type", "param copy", "TmatCoefDiff", "TmatCoefInt"],
                      [[h] + ["yes" if f.exists() else "no" for f in (gen / "param" / f"TmatParam_C{h}_myconf",
-                      out / f"TmatCoefDiff_C{h}", out / f"TmatCoefInt_ICE3_1M_C{h}")] for h in HYDRO_LIST])
+                      out / f"TmatCoefDiff_C{h}.nc", out / f"TmatCoefInt_ICE3_1M_C{h}.nc")] for h in HYDRO_LIST])
         assert r.returncode == 0, r.stdout
         for h in HYDRO_LIST:
             assert (gen / "param" / f"TmatParam_C{h}_myconf").exists(), h
-            assert (out / f"TmatCoefInt_ICE3_1M_C{h}").exists(), h
+            assert (out / f"TmatCoefInt_ICE3_1M_C{h}.nc").exists(), h
 
     def test_script_can_be_launched_from_another_directory(self, script_root, tmp_path):
         """The script finds its folders from its own location, so it also works when launched from elsewhere."""
-        r = subprocess.run(["bash", str(script_root / "generate_tables.sh"), "--David2025AMT", "--band", "C", "--text"],
-                           cwd=tmp_path, capture_output=True, text=True, timeout=60)
+        env = dict(os.environ, PYTHON=str(script_root / "tables_generator" / "src" / "python"))
+        r = subprocess.run(["bash", str(script_root / "generate_tables.sh"), "--David2025AMT", "--band", "C"],
+                           cwd=tmp_path, capture_output=True, text=True, timeout=60, env=env)
         assert r.returncode == 0, r.stdout
-        assert (script_root / "tables_generator" / "tables" / "David2025AMT" / "TmatCoefInt_ICE3_1M_Crr").exists()
+        assert (script_root / "tables_generator" / "tables" / "David2025AMT" / "TmatCoefInt_ICE3_1M_Crr.nc").exists()
 
     def test_script_exit_status_reports_failures(self, script_root):
         """If one step fails (here a missing parameter file), the other types are still processed but the
@@ -995,7 +990,7 @@ class TestGenerateTablesScript:
         r = run_script(script_root, "--David2025AMT", "--band", "C")
         assert r.returncode != 0
         assert "step(s) failed" in r.stdout
-        assert (script_root / "tables_generator" / "tables" / "David2025AMT" / "TmatCoefInt_ICE3_1M_Crr").exists()
+        assert (script_root / "tables_generator" / "tables" / "David2025AMT" / "TmatCoefInt_ICE3_1M_Crr.nc").exists()
 
     @pytest.mark.parametrize("args", [["--hydro", "rr", "--band", "C"], ["--David2025AMT", "--band", "C", "--arf", "CNST"]],
                              ids=["--hydro", "--arf"])
@@ -1004,13 +999,36 @@ class TestGenerateTablesScript:
         r = run_script(script_root, *args)
         assert r.returncode != 0 and "Unknown option" in r.stdout
 
+    @pytest.mark.parametrize("option", ["--text", "--fortran-int"])
+    def test_fortran_integration_options_are_rejected(self, script_root, option):
+        """The Fortran TmatInt was removed (12/2026): --fortran-int and --text are refused with a message."""
+        r = run_script(script_root, "--David2025AMT", "--band", "C", option)
+        assert r.returncode != 0 and "removed" in r.stdout and "tmat_integration.py" in r.stdout
+        assert not (script_root / "tables_generator" / "calls_tmat").exists()
+
+    def test_text_tables_of_an_earlier_version_are_converted(self, script_root):
+        """Text tables left by an earlier version (TmatCoefDiff and TmatCoefInt without .nc) are converted to
+        NetCDF and reused: Tmat and the integration are not run again for them."""
+        out = script_root / "tables_generator" / "tables" / "David2025AMT"
+        out.mkdir()
+        (out / "TmatCoefDiff_Crr").write_text("x")
+        (out / "TmatCoefInt_ICE3_1M_Crr").write_text("y")
+        run_script(script_root, "--David2025AMT", "--band", "C")
+        assert (out / "TmatCoefDiff_Crr.nc").read_text() == "x" and not (out / "TmatCoefDiff_Crr").exists()
+        assert (out / "TmatCoefInt_ICE3_1M_Crr.nc").read_text() == "y"
+        assert "Crr" not in (script_root / "tables_generator" / "calls_tmat").read_text()
+        int_rr = [c.split() for c in (script_root / "tables_generator" / "calls_int").read_text().splitlines()
+                  if c.split()[1] == "rr"]
+        assert [c[3] for c in int_rr] == ["LIMA"]  # only the missing table
+
 
 @needs_fortran
 class TestGenerateTablesEndToEnd:
-    """6. generate_tables.sh with the real Tmat and TmatInt
+    """6. generate_tables.sh with the real Tmat and tmat_integration.py
 
     The script is run on a copy of the repository where the David2025AMT C-band parameter files of three types
-    are replaced by small versions, so the whole chain (parameter file, Tmat, TmatInt) runs in seconds.
+    are replaced by small versions, so the whole chain (parameter file, Tmat, NetCDF conversion, integration)
+    runs in seconds.
     """
 
     TYPES = {"rr": dict(), "gg": dict(type="gg", DIEL="RY19dry", ARfunc="RYdg", ARcnst=0.8),
@@ -1019,6 +1037,8 @@ class TestGenerateTablesEndToEnd:
 
     @pytest.fixture
     def small_repo(self, tmp_path, binaries):
+        pytest.importorskip("scipy")
+        pytest.importorskip("xarray")
         root = tmp_path / "repo"
         gen = root / "tables_generator"
         (gen / "src").mkdir(parents=True)
@@ -1031,95 +1051,73 @@ class TestGenerateTablesEndToEnd:
                               expDmin=-1.0, expDmax=0.9, expDstep=0.1, **{**dict(type=h), **over})
             (gen / "param" / f"TmatParam_C{h}_David2025AMT").write_text(format_param(p))
         shutil.copy(REPO / "generate_tables.sh", root)
-        shutil.copy(binaries[0], gen / "src" / "Tmat")
-        shutil.copy(binaries[1], gen / "src" / "TmatInt")
+        shutil.copy(binaries, gen / "src" / "Tmat")
         shutil.copy(SRC / "tmat_integration.py", gen / "src")
+        (root / "operadar" / "read").mkdir(parents=True)
+        shutil.copy(REPO / "operadar" / "read" / "table_io.py", root / "operadar" / "read")
         return root
 
+    @staticmethod
+    def run(root, *args):
+        return run_script(root, "--David2025AMT", "--band", "C", *args, env=dict(os.environ, PYTHON=sys.executable),
+                          fake_python=False)
+
     def test_parallel_run_gives_identical_tables(self, small_repo, report):
-        """The tables produced with -j 3 (Tmat and TmatInt each split over 3 processes) are byte-identical to
+        """The tables produced with -j 3 (Tmat and the integration each split over 3 processes) are identical to
         those of a sequential run (-j 1), for rain, graupel and wet graupel (2 elevations, 5 temperatures)."""
+        import xarray as xr
         tables = small_repo / "tables_generator" / "tables" / "David2025AMT"
         results = {}
         for jobs in ("1", "3"):
             shutil.rmtree(tables, ignore_errors=True)
-            r = run_script(small_repo, "--David2025AMT", "--band", "C", "-j", jobs)
-            results[jobs] = {f.name: f.read_bytes() for f in tables.glob("TmatCoef*")}
+            r = self.run(small_repo, "-j", jobs)
+            results[jobs] = {f.name: xr.load_dataset(f) for f in tables.glob("TmatCoef*")}
             assert r.returncode == 1  # the other 6 types have no parameter file in this small copy
-            assert "6 step(s) failed" in r.stdout
-        report.table("Files compared", ["file", "lines", "identical"],
-                     [[n, results["1"][n].count(b"\n"), results["1"][n] == results["3"].get(n)]
-                      for n in sorted(results["1"])])
+            assert "6 step(s) failed" in r.stdout, r.stdout + r.stderr
+        same = {n: results["1"][n].identical(results["3"].get(n)) for n in results["1"]}
+        report.table("Files compared", ["file", "identical"], [[n, same[n]] for n in sorted(same)])
         ndiff = sum(n.startswith("TmatCoefDiff_") for n in results["1"])
         nint = sum(n.startswith("TmatCoefInt_") for n in results["1"])
         assert ndiff == 3 and nint >= 3 and nint % 3 == 0  # 3 types, one TmatCoefInt per type and scheme
-        assert results["1"] == results["3"]
+        assert sorted(results["1"]) == sorted(results["3"]) and all(same.values())
 
     def test_netcdf_tables(self, small_repo, report):
-        """Without --text (and with --fortran-int), each table is converted to <table>.nc and the text file is
-        deleted. The NetCDF tables hold the same values (float32), on the grid (Tc, ELEV, Fw or N, M / D) with the
-        header parameters as attributes. If a TmatCoefInt table is missing, the TmatCoefDiff text file is written
-        back from the NetCDF file for TmatInt, which gives the same integrated table as the original text file."""
+        """Only NetCDF tables are left (the text TmatCoefDiff is deleted after its conversion), on the grid
+        (Tc, ELEV, Fw, D) or (Tc, ELEV, Fw, M) with the header parameters as attributes, and the single-particle
+        NetCDF table holds the values of the text table written by Tmat. A second run reuses all the tables."""
         import xarray as xr
         sys.path.insert(0, str(REPO / "operadar" / "read"))
         import table_io
-        (small_repo / "operadar" / "read").mkdir(parents=True)
-        shutil.copy(REPO / "operadar" / "read" / "table_io.py", small_repo / "operadar" / "read")
-        env = dict(os.environ, PYTHON=sys.executable)
         tables = small_repo / "tables_generator" / "tables" / "David2025AMT"
-        run_script(small_repo, "--David2025AMT", "--band", "C", "-j", "2")           # text reference
-        text = {f.name: table_io.read_table_columns(str(f), inf_to_nan=False) for f in tables.glob("TmatCoef*")}
-        shutil.rmtree(tables)
-        r = run_script(small_repo, "--David2025AMT", "--band", "C", "-j", "2", "--fortran-int", text=False, env=env)
+        r = self.run(small_repo, "-j", "2")
         assert "6 step(s) failed" in r.stdout, r.stdout + r.stderr
         files = sorted(f.name for f in tables.glob("TmatCoef*"))
-        assert files == sorted(n + ".nc" for n in text), files  # only NetCDF files are left
-        rows = []
-        for name, ref in text.items():
-            nc = table_io.read_table_columns(str(tables / (name + ".nc")), list(ref), inf_to_nan=False)
-            worst = max(float(np.nanmax(np.abs(nc[c] - ref[c]) / np.maximum(np.abs(ref[c]), 1e-30))) for c in ref)
-            same_nan = all(np.array_equal(np.isnan(nc[c]), np.isnan(ref[c])) for c in ref)
-            rows.append([name, "%.1e" % worst, same_nan])
-            assert worst < 1e-6 and same_nan, name
-        report.table("NetCDF tables compared with the text tables", ["table", "max relative difference", "same NaN"], rows)
+        assert files and all(f.endswith(".nc") for f in files), files
         with xr.open_dataset(tables / "TmatCoefInt_ICE3_1M_Cwg.nc") as ds:
             assert list(ds.zhh.dims) == ["Tc", "ELEV", "Fw", "M"] and ds.attrs["Tcmin"] == -4.0
-        with xr.open_dataset(tables / "TmatCoefDiff_Crr.nc") as ds:
-            assert list(ds.sighh.dims) == ["Tc", "ELEV", "Fw", "D"]
-        # integrated table missing: TmatCoefDiff written back to text for TmatInt, same result
-        (tables / "TmatCoefInt_ICE3_1M_Crr.nc").unlink()
-        r = run_script(small_repo, "--David2025AMT", "--band", "C", "--fortran-int", text=False, env=env)
-        assert "Writing" in r.stdout and not (tables / "TmatCoefDiff_Crr").exists()
-        again = table_io.read_table_columns(str(tables / "TmatCoefInt_ICE3_1M_Crr.nc"), inf_to_nan=False)
-        ref = text["TmatCoefInt_ICE3_1M_Crr"]
-        assert all(np.allclose(again[c], ref[c], rtol=1e-6, equal_nan=True) for c in ref)
+            assert ds.attrs["integration"].startswith("tmat_integration.py")
+        # text table of Tmat (same parameters) vs NetCDF table
+        sb = Sandbox(small_repo.parent / "sb", small_repo / "tables_generator" / "src" / "Tmat")
+        p = dict(l.split(":", 1) for l in (small_repo / "tables_generator" / "param" / "TmatParam_Crr_David2025AMT")
+                 .read_text().splitlines())
+        text = sb.run_tmat({k: (float(v) if k not in ("type", "band", "canting", "DIEL", "ARfunc", "DSTYfunc")
+                                else v) for k, v in p.items() if k in dict(default_param())})
+        ref = table_io.read_table_columns(str(text), inf_to_nan=False)
+        nc = table_io.read_table_columns(str(tables / "TmatCoefDiff_Crr.nc"), list(ref), inf_to_nan=False)
+        worst = max(float(np.nanmax(np.abs(nc[c] - ref[c]) / np.maximum(np.abs(ref[c]), 1e-30))) for c in ref)
+        report.table("TmatCoefDiff_Crr: NetCDF vs text", ["max relative difference"], [["%.1e" % worst]])
+        assert worst < 1e-6
+        r = self.run(small_repo)
+        assert "Successfully generated" not in r.stdout and "Using existing table" in r.stdout
 
-    def test_python_integration_and_snow_psd_option(self, small_repo, report):
-        """By default the integration over the PSD is done by tmat_integration.py (NetCDF written directly), which
-        gives the TmatInt tables within the 4 significant digits of its text output (0.01 dB on Zh); --snow-psd
-        adds the snow tables of the snow PSD options (none here: no snow in this small copy, so nothing more)."""
-        pytest.importorskip("scipy")
-        import xarray as xr
-        (small_repo / "operadar" / "read").mkdir(parents=True)
-        shutil.copy(REPO / "operadar" / "read" / "table_io.py", small_repo / "operadar" / "read")
-        env = dict(os.environ, PYTHON=sys.executable)
+    def test_snow_psd_option_without_snow(self, small_repo):
+        """--snow-psd adds the snow tables of the snow PSD options (none here: no snow in this small copy, so
+        nothing more); an unknown option is refused."""
         tables = small_repo / "tables_generator" / "tables" / "David2025AMT"
-        run_script(small_repo, "--David2025AMT", "--band", "C", "-j", "2", "--fortran-int", text=False, env=env)
-        ref = {f.name: xr.load_dataset(f) for f in tables.glob("TmatCoefInt_*.nc")}
-        for f in tables.glob("TmatCoefInt_*.nc"):
-            f.unlink()
-        r = run_script(small_repo, "--David2025AMT", "--band", "C", "-j", "2", "--snow-psd", "F07ML", text=False,
-                       env=env)
-        assert "6 step(s) failed" in r.stdout, r.stdout + r.stderr
-        assert sorted(f.name for f in tables.glob("TmatCoefInt_*.nc")) == sorted(ref)
-        rows = []
-        for name, ft in ref.items():
-            with xr.open_dataset(tables / name) as py:
-                ok = (ft.zhh.values > -60) & (py.zhh.values > -60)
-                dz = float(np.max(np.abs(py.zhh.values - ft.zhh.values)[ok]))
-                rows.append([name, "%.4f" % dz])
-                assert dz <= 0.0102 and py.attrs["integration"].startswith("tmat_integration.py"), name
-        report.table("Python vs Fortran integration (generate_tables.sh)", ["table", "max |Zh difference| (dB)"], rows)
-        r = run_script(small_repo, "--David2025AMT", "--band", "C", "--snow-psd", "F07", text=False, env=env)
+        self.run(small_repo, "-j", "2")
+        before = sorted(f.name for f in tables.glob("TmatCoefInt_*.nc"))
+        r = self.run(small_repo, "--snow-psd", "F07ML")
+        assert sorted(f.name for f in tables.glob("TmatCoefInt_*.nc")) == before
+        assert "6 step(s) failed" in r.stdout
+        r = self.run(small_repo, "--snow-psd", "F07")
         assert r.returncode == 1 and "--snow-psd expects" in r.stdout
-

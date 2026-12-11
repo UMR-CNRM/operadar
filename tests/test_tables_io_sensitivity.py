@@ -26,6 +26,7 @@ sensitivity = _load("sensitivity", "operadar/radar/sensitivity.py")
 
 INT_HEADER = ("micro;canting;SIGBETA;DIEL;ARfunc;ARcnst;DSTYfunc;LAM;Frim;ELEVmin;ELEVstep;ELEVmax;Tcmin;Tcstep;"
               "Tcmax;expMmin;expMstep;expMmax;expCCmin;expCCstep;expCCmax;Fwmin;Fwstep;Fwmax")
+# column names of the text tables written by the Fortran TmatInt before 12/2026 (third column: generic name P3)
 INT_COLS = ("Tc;ELEV;P3;M;RR;sighh;sigvv;REdeltaco;IMdeltaco;zhh;zdr;kdp;rhohv;Ah;Av;sighhR;sigvvR;REdeltacoR;"
             "IMdeltacoR;zhhR;zdrR;kdpR;rhohvR;AhR;AvR;Mfrac")
 
@@ -33,7 +34,7 @@ INT_COLS = ("Tc;ELEV;P3;M;RR;sighh;sigvv;REdeltaco;IMdeltaco;zhh;zdr;kdp;rhohv;A
 def write_int_table(path, two_moment=False, rng=None):
     """Small TmatCoefInt text table: Tc (-10, 0), ELEV (0, 10), Fw (0, 0.5) or N (1, 1e9 m-3), M (3 values)."""
     rng = rng or np.random.default_rng(0)
-    p3_values = [1.0, 1e9] if two_moment else [0.0, 0.5]
+    third_values = [1.0, 1e9] if two_moment else [0.0, 0.5]
     lines = [INT_HEADER,
              "ICE3;orient;40.0;LBwetgr;RYwg;0.80;RHOX; 53.20;  1.0;  0.00; 10.00; 10.00;-10.00; 10.00;  0.00;"
              " -3.00;  0.50; -2.00;  0.00;  9.00;  9.00;  0.00;  0.50;  " + ("0.00" if two_moment else "0.50"),
@@ -42,13 +43,13 @@ def write_int_table(path, two_moment=False, rng=None):
     rows = []
     for tc in (-10.0, 0.0):
         for el in (0.0, 10.0):
-            for p3 in p3_values:
+            for x3 in third_values:
                 for m in (1e-3, 10 ** -2.5, 1e-2):
                     vals = [f"{x:.4E}" for x in rng.uniform(1e-3, 10, len(names))]
                     vals[names.index("IMdeltaco")] = "0.1000E-41"  # single-precision subnormal
-                    if (tc, el, p3) == (0.0, 10.0, p3_values[0]):
+                    if (tc, el, x3) == (0.0, 10.0, third_values[0]):
                         vals[names.index("rhohv")] = "  Infinity"  # as written by TmatInt (underflow)
-                    rows.append(f"{tc:5.1f};{el:4.1f};{p3:.3E};{m:.4E};" + ";".join(vals))
+                    rows.append(f"{tc:5.1f};{el:4.1f};{x3:.3E};{m:.4E};" + ";".join(vals))
     Path(path).write_text("\n".join(lines + rows) + "\n")
 
 
@@ -72,16 +73,19 @@ def test_int_table_netcdf_round_trip(tmp_path):
         assert list(ds.zhh.dims) == ["Tc", "ELEV", "Fw", "M"]
         assert ds.sizes == {"Tc": 2, "ELEV": 2, "Fw": 2, "M": 3}
         assert ds.IMdeltaco.dtype == np.float32 and float(ds.IMdeltaco.min()) > 0  # subnormal kept
+        # the third column is named after the dimension (Fw), in the attributes too
+        assert ds.attrs["columns"].split()[:4] == ["Tc", "ELEV", "Fw", "M"]
+        assert ds.attrs["header_line3"].split(";")[:4] == ["Tc", "ELEV", "Fw", "M"]
+    assert "Fw" in ref and "Fw" in got
 
 
-def test_two_moment_table_has_n_dimension(tmp_path):
-    """2-moment tables (and pristine ice) have N instead of Fw as third dimension."""
-    import xarray as xr
+def test_two_moment_text_table_of_tmatint_is_refused(tmp_path):
+    """2-moment text tables of TmatInt (and pristine ice) have a concentration axis N, no longer read by operadar:
+    they are not converted (they are made again per particle by tmat_integration.py)."""
     txt = tmp_path / "TmatCoefInt_LIMA_2M_Crr"
     write_int_table(txt, two_moment=True)
-    nc = table_io.text_to_netcdf(str(txt))
-    with xr.open_dataset(nc) as ds:
-        assert list(ds.sighh.dims) == ["Tc", "ELEV", "N", "M"]
+    with pytest.raises(ValueError, match="per particle"):
+        table_io.text_to_netcdf(str(txt))
 
 
 def test_incomplete_table_is_rejected(tmp_path):

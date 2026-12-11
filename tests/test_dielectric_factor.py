@@ -1,7 +1,7 @@
 # Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
 # OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
 """|K|^2 of the radar constant: conventional value of the radar band, the same in operadar, tmat_integration.py,
-Tmatrix.f and TmatrixIntegration.f90 (lookup tables and simulations use the same radar constant)."""
+Tmatrix.f and tmat_integration.py (lookup tables and simulations use the same radar constant)."""
 import re
 import sys
 from pathlib import Path
@@ -38,7 +38,6 @@ def test_same_values_in_the_table_generator():
     import tmat_integration
     assert tmat_integration.K2_BANDS == K2_BANDS
     expected = [(lam, k2) for lam, k2, _ in K2_BANDS]
-    assert fortran_k2(SRC / "TmatrixIntegration.f90", "LAM", 1e3) == expected
     assert fortran_k2(SRC / "Tmatrix.f", "LAM", 1) == expected
     lam_m = 3.15e-3
     assert tmat_integration.radar_constant(lam_m) == pytest.approx(radar_constant(3.15))
