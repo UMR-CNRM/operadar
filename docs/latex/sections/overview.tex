@@ -48,11 +48,12 @@ from L to W: ground-based weather radars, cloud radars, airborne and spaceborne 
 (section~\ref{sec:tables}) computes the scattering of single particles (T-matrix and Rayleigh) on a grid of
 temperatures $T_c$, elevations, liquid water fractions $F_w$ and diameters, then integrates it over the particle
 size distribution (PSD) $N(D)$ of the microphysics scheme. The integrated tables give, as a function of
-$(T_c, \text{elevation}, F_w \text{ or } N, M)$, the radar cross sections $\sigma_{hh}$, $\sigma_{vv}$ (summed over
+$(T_c, \text{elevation}, F_w, M)$ (1 moment) or of $(T_c, \text{elevation}, F_w, M/N)$ for one particle per
+m$^3$ (2 moments, multiplied by $N$), the radar cross sections $\sigma_{hh}$, $\sigma_{vv}$ (summed over
 the particles of a unit volume), the backscatter covariance $\delta_{co}$, \Kdp{} and the attenuations.
 
 \paragraph{Interpolation.} operadar interpolates the tables at each grid point (linear interpolation on the
-hypercube of the 16 surrounding nodes, in $T_c$, elevation, $F_w$ or $\log_{10} N$, and $\log_{10} M$). Outside
+hypercube of the 16 surrounding nodes, in $T_c$, elevation, $F_w$, and $\log_{10} M$ or $\log_{10} M/N$). Outside
 the table ranges the values of the closest bound are used. Grid points where the content of a hydrometeor is
 below the smallest content of the tables ($10^{-7}$\,kg\,m$^{-3}$) do not contribute.
 
@@ -77,12 +78,13 @@ species, whose tables depend on $F_w$:
 \item \code{'Fw_pos'}: the rain and the graupel (and hail) of the mixed phase become wet graupel (and wet hail):
       the rain is shared between wet graupel and wet hail in proportion to their contents, the total content is
       conserved;
+\item \code{'T_pos'}: bright band of the Meso-NH radar simulator and of the operational AROME reflectivity
+      operator (Caumont et al. 2006, section 2d; Wattrelot et al. 2014): at $T > 0$\,°C the graupel is fully wetted
+      and the snow is converted into graupel, as wet graupel with 14\,\% water and 86\,\% ice by volume
+      ($F_w = 0.15$); at $T \le 0$\,°C all the ice species are dry; the rain is unchanged. Needs \code{'wg'}.
+      Differences with the AROME operator: the wet graupel of the tables (shape, density, mixing rule) instead of a
+      sphere of ice and water, and T-matrix unless \code{scattering_method = 'Rayleigh'} (Rayleigh in AROME);
 \end{itemize}
-\begin{warnbox}[Do not use \texttt{T\_pos}]
-\code{'T_pos'} is \textbf{not available}: its specific part is not implemented (commented out in
-\code{operadar/microphysics/mixed_phase.py}), so the graupel of the model is counted twice (as dry and as wet
-graupel). Use \code{'Fw_posg'} (recommended) or \code{'Fw_pos'}.
-\end{warnbox}
 Wet hail needs \code{'hh':1,'wh':1} in \code{hydrometeors_moments} (L, S, C, X bands). Without wet hail, hail stays
 dry in the mixed phase.
 

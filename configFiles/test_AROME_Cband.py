@@ -39,6 +39,8 @@ snow_psd = None
 
 # ----- Number of moments for each hydrometeor of the microphysics scheme
 #       /!\ Depending on your simulation, please chose cloud water (cc) over land or sea
+#       LIMA: 'cc', 'rr', 'ii' with 2 moments; LIMA full 2-moment (NMOM_S, NMOM_G, NMOM_H = 2): also 'ss', 'gg', 'hh'
+#       and the melting species 'wg', 'wh' (concentration of 'gg', 'hh'); tables of generate_tables.sh --lima-2m.
 hydrometeors_moments = {'cc':1,'rr':1,'ss':1,'gg':1,'ii':1,'wg':1}   # add 'hh':1,'wh':1 for hail and wet hail (L, S, C, X bands)
 cloud_water_over='land'     # 'land' or 'sea' --> will read either the cl (land) or cs (sea) lookup table (ICE3; LIMA: always cs)
 
@@ -49,9 +51,11 @@ cloud_water_over='land'     # 'land' or 'sea' --> will read either the cl (land)
 #       La Reunion). Large MesoNH domains (e.g. 1202 x 1202 x 82) do not fit in ~23 GB of memory: use a subdomain.
 subDomain = [2.0,4.0,45.0,46.5]
 
-# ----- Mixed phase simulation : can be 'T_pos' or 'Fw_pos' or 'Fw_posg'.
-#                                Please, have a look at the README beforehand.
+# ----- Mixed phase simulation: 'Fw_posg' (recommended: graupel melting where it coexists with rain, Fw from
+#       the contents), 'Fw_pos' (rain also moved to wet graupel) or 'T_pos' (as the operational AROME operator,
+#       Caumont et al. 2006: wet graupel and snow at T > 0 degC only, Fw = 0.15)
 mixed_phase_parametrization = 'Fw_posg'
+
 
 # ----- Pristine ice concentration of the 1-moment schemes (ICE3, ICJW): 'ICE3' (CIT of the model file, or
 #       528 m-3 as ICE3 after nucleation when the file has none, e.g. AROME), 'Meyers_wsat' (ICE3 nucleation at

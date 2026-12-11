@@ -167,25 +167,29 @@ def compute_scatcoeffs_single_hydrometeor(hydrometeor:str,
     content_temp=content_h[mask_tot]
     concentration_temp=concentration_h[mask_tot]
     
-    # Define P3 : Nc (2 moments) or Fw (1 moment)
-    field_temp, colName = Fw_or_Nc(momentsDict=hydrometeorMoments,
-                                   hydrometeor=hydrometeor,
-                                   concentration=concentration_temp,
-                                   Fw=Fw_temp,
-                                   micro=micro,
-                                   )
-        
-    # Estimate for each grid point the scattering coefficients values based on the lookup tables
-    # (return a dict containing 3D fields of scattering coefficients)
-    fields3D_from_table = hypercube_interpolation(tableDict=tables_dict,
-                                                  hydrometeor=hydrometeor,
-                                                  colName=colName,
-                                                  elev=elev_temp,
-                                                  T=Tc_temp,
-                                                  P3=field_temp,
-                                                  content=content_temp,
-                                                  columns_to_retrieve=columns_to_retrieve,
-                                                 )
+    if tables_dict['layout'][hydrometeor] == 'per_particle':
+        # 2-moment tables since 12/2026: coefficients of one particle per m3 on (Tc, ELEV, Fw, M/N), times N
+        fields3D_from_table = per_particle_interpolation(tables_dict, hydrometeor, elev_temp, Tc_temp, Fw_temp,
+                                                         content_temp, concentration_temp, columns_to_retrieve)
+    else:
+        # Define P3 : Nc (2 moments) or Fw (1 moment)
+        field_temp, colName = Fw_or_Nc(momentsDict=hydrometeorMoments,
+                                       hydrometeor=hydrometeor,
+                                       concentration=concentration_temp,
+                                       Fw=Fw_temp,
+                                       micro=micro,
+                                       )
+        # Estimate for each grid point the scattering coefficients values based on the lookup tables
+        # (return a dict containing 3D fields of scattering coefficients)
+        fields3D_from_table = hypercube_interpolation(tableDict=tables_dict,
+                                                      hydrometeor=hydrometeor,
+                                                      colName=colName,
+                                                      elev=elev_temp,
+                                                      T=Tc_temp,
+                                                      P3=field_temp,
+                                                      content=content_temp,
+                                                      columns_to_retrieve=columns_to_retrieve,
+                                                     )
     # Compute dualpol variables from scattering coefficients
     dpolDict_h = dpol_var_from_scatcoefs(wavelength=tables_dict['LAM'][hydrometeor],
                                          interpolated_from_table=fields3D_from_table,
@@ -195,6 +199,24 @@ def compute_scatcoeffs_single_hydrometeor(hydrometeor:str,
     del elev_temp, Tc_temp, content_temp, Fw_temp, concentration_temp
     
     return dpolDict_h
+
+
+
+def per_particle_interpolation(tables_dict: dict, hydrometeor: str, elev: np.ndarray, Tc: np.ndarray,
+                               Fw: np.ndarray, content: np.ndarray, concentration: np.ndarray,
+                               columns_to_retrieve: List[str]) -> dict[str, np.ndarray]:
+    """Coefficients of a 2-moment species from a table of layout per_particle: coefficients of one particle per
+    m3 interpolated at (Tc, ELEV, Fw, mean mass M/N), multiplied by the concentration N (m-3). The coefficients
+    are 0 where N is not positive (no particle: the mean mass is not defined)."""
+    ok = concentration > 0
+    mean_mass = np.where(ok, content / np.where(ok, concentration, 1.), 0.)
+    coefs = hypercube_interpolation(tableDict=tables_dict, hydrometeor=hydrometeor, colName='Fw', elev=elev,
+                                    T=Tc, P3=Fw, content=mean_mass, columns_to_retrieve=columns_to_retrieve,
+                                    content_axis='expMmean')
+    n = np.where(ok, concentration, 0.)
+    if (~ok).any():
+        print(f"\t\t/!\\ {hydrometeor}: {(~ok).sum()} points with a content but no concentration (not computed)")
+    return {c: v * n for c, v in coefs.items()}
 
 
 

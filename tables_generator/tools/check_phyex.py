@@ -270,7 +270,16 @@ _LIMC.update({(s, c): (LC, v, b) for s in ("ss", "ws") for c, v, b in
               (("cc", "XCS", _L_SNOWT), ("dd", "XDS", _L_SNOWT), ("alpha", "XALPHAS", _L_PSDST),
                ("nu", "XNUS", _L_PSDST))})
 
-COMPARISONS = {"ICE3": _ICE3, "ICJW": _ICJW, "LIMA": _LIMA, "LIMC": _LIMC,
+# LIMA 2-moment snow, graupel and hail (NMOM_S, NMOM_G, NMOM_H = 2): param/LIMA_2M_constants.txt
+_L_2M_S, _L_2M_G, _L_2M_H = "ELSEIF(NMOM_S.EQ.2)", "IF(NMOM_G.GE.2)", "IF(NMOM_H.GE.2)"
+_LIMA_2M = {k: v for k, v in _LIMA.items() if k[0] in ("ss", "gg", "hh")}
+_LIMA_2M.update({("ss", "alpha"): (LC, "XALPHAS", _L_2M_S), ("ss", "nu"): (LC, "XNUS", _L_2M_S),
+                 ("gg", "alpha"): (LC, "XALPHAG", _L_2M_G), ("gg", "nu"): (LC, "XNUG", _L_2M_G),
+                 ("hh", "alpha"): (LC, "XALPHAH", _L_2M_H), ("hh", "nu"): (LC, "XNUH", _L_2M_H)})
+# melting species: the constants of their dry species (ws = ss, wg = gg, wh = hh)
+_LIMA_2M.update({("w" + k[0][0], k[1]): v for k, v in list(_LIMA_2M.items())})
+
+COMPARISONS = {"ICE3": _ICE3, "ICJW": _ICJW, "LIMA": _LIMA, "LIMC": _LIMC, "LIMA_2M": _LIMA_2M,
                "F7ML": _ICE3, "F7TR": _ICE3}   # F7ML/F7TR: ICE3 with the Field et al. (2007) snow PSD
 
 # Nucleation constants of operadar/microphysics/ice_concentration.py

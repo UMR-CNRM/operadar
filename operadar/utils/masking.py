@@ -26,14 +26,16 @@ def mask_bright_band(contents:dict[str,np.ndarray],
                      hydrometeors_moments:dict[str,int],
                      expMmin:float,
                      )-> np.ndarray:
-    """Mask grid points where rain, graupel and/or hail contents are below 10^expMmin."""
+    """Mixed phase: grid points where rain coexists with graupel or hail (contents above 10^expMmin), and with
+    snow when the melting snow 'ws' is in the configuration."""
     hydrometeors_model = link_keys_with_available_hydrometeors(hydrometeorMoments=hydrometeors_moments,
                                                                datatype='model',
                                                                )
-    if 'hh' in hydrometeors_model :
-        mask_BB = ((contents["rr"] > 10**expMmin) & ((contents["gg"]> 10**expMmin) | (contents["hh"]> 10**expMmin)))
-    else :							
-        mask_BB=((contents["rr"] > 10**expMmin) & (contents["gg"]> 10**expMmin))
+    melting = [h for h in ('gg', 'hh') if h in hydrometeors_model and h in contents] + (['ss'] if 'ws' in hydrometeors_moments else [])
+    ice = np.zeros(contents["rr"].shape, dtype=bool)
+    for h in melting:
+        ice |= contents[h] > 10**expMmin
+    mask_BB = (contents["rr"] > 10**expMmin) & ice
     return mask_BB
 
 

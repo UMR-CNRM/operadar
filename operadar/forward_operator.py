@@ -27,7 +27,7 @@ from operadar.microphysics.ice_concentration import check_option, set_pristine_i
 from operadar.radar.dualpol_variables import compute_dualpol_variables
 from operadar.radar.attenuation import compute_extinction, table_wavelength_m
 from operadar.radar.attenuation import compute_attenuated_zh_3D
-from operadar.read.lookup_tables import read_and_extract_tables_content
+from operadar.read.lookup_tables import check_moments, read_and_extract_tables_content
 from operadar.utils.make_links import link_keys_with_available_hydrometeors
 from operadar.save.save_dpolvar import create_tree_structure_outFiles, save_netcdf, save_profiles_netcdf
 from operadar.read.mesonh_profiles import is_profiles_file, read_mesonh_profiles
@@ -160,6 +160,7 @@ def operadar(filename: str,
                                  distmax_rad=distmax_rad, radarloc=radarloc,
                                  cnst_angle=cnst_angle)
     check_option(conf.pristine_ice_concentration)
+    check_moments(conf.hydrometeors_moments, conf.microphysics_scheme, conf.snow_psd)
     
     if append_in_file and subDomain != None :
         print('Cannot reinject a subdomain into the original input file. Please, set subDomaine = None to continue.')
@@ -240,6 +241,7 @@ def operadar(filename: str,
                                          hydrometeorMoments=conf.hydrometeors_moments,
                                          expMmin=tables_content['expMmin']["rr"],
                                          parametrization=conf.mixed_phase_parametrization,
+                                         temperature=Tc,
                                          ) 
         # Compute dual-pol radar variables
         dpolDict = compute_dualpol_variables(temperature=Tc,
@@ -370,7 +372,8 @@ def operadar_profiles(conf:Config, input_file_path:Path, read_tables:bool, table
     M, Nc, Fw = compute_mixed_phase(contents=profiles.M, concentrations=profiles.Nc,
                                     hydrometeorMoments=conf.hydrometeors_moments,
                                     expMmin=tables_content['expMmin']["rr"],
-                                    parametrization=conf.mixed_phase_parametrization)
+                                    parametrization=conf.mixed_phase_parametrization,
+                                    temperature=profiles.Tc)
     dpolDict = compute_dualpol_variables(temperature=profiles.Tc, mask_precip_dist=mask_precip, elev=elevations,
                                          Fw=Fw, contents=M, concentrations=Nc, tables_dict=tables_content,
                                          columns_to_retrieve=columns_to_retrieve,

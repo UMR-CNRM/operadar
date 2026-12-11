@@ -89,3 +89,45 @@ def test_fw_pos_without_wet_hail_unchanged():
     np.testing.assert_allclose(c["wg"], [RR[0] + GG[0], RR[1] + GG[1], 0, 0])
     np.testing.assert_array_equal(c["hh"], HH)
     assert np.all(c["rr"][BB] == 0) and np.all(c["gg"][BB] == 0)
+
+
+# ------------------------------------------------------------------------------------------------------- T_pos
+def _t_pos(moments, **extra):
+    from operadar.microphysics.mixed_phase import compute_mixed_phase
+    Tc = np.array([-10., -1., 0., 1., 5.])
+    M = {h: np.full(5, v) for h, v in dict(rr=1e-3, ss=2e-3, gg=3e-3, hh=4e-3).items() if h in moments}
+    for h in moments:
+        M.setdefault(h, np.zeros(5))
+    N = {h: np.ones(5) for h in M}
+    M0 = {h: v.copy() for h, v in M.items()}
+    return Tc, M0, *compute_mixed_phase(M, N, moments, -7.0, 'T_pos', temperature=Tc, **extra)
+
+
+def test_t_pos_caumont_2006():
+    """Caumont et al. (2006): at T > 0 graupel and snow become wet graupel with 14 % water (volume), the rain is
+    unchanged, nothing is wet at T <= 0; the total content is conserved."""
+    from operadar.microphysics.mixed_phase import TPOS_FW
+    assert TPOS_FW == pytest.approx(0.151, abs=1e-3)
+    Tc, M0, M, N, Fw = _t_pos({'rr': 1, 'ss': 1, 'gg': 1, 'wg': 1})
+    pos, neg = Tc > 0, Tc <= 0
+    np.testing.assert_allclose(M['rr'], M0['rr'])
+    np.testing.assert_allclose(M['wg'][pos], (M0['gg'] + M0['ss'])[pos])
+    assert np.all(M['gg'][pos] == 0) and np.all(M['ss'][pos] == 0)
+    np.testing.assert_allclose(M['gg'][neg], M0['gg'][neg])
+    np.testing.assert_allclose(M['ss'][neg], M0['ss'][neg])
+    assert np.all(M['wg'][neg] == 0)
+    np.testing.assert_allclose(Fw, np.where(pos, TPOS_FW, 0.))
+    np.testing.assert_allclose(sum(M.values()), sum(M0.values()))
+
+
+def test_t_pos_hail():
+    Tc, M0, M, N, Fw = _t_pos({'rr': 1, 'ss': 1, 'gg': 1, 'hh': 1, 'wg': 1, 'wh': 1})
+    pos = Tc > 0
+    np.testing.assert_allclose(M['wh'][pos], M0['hh'][pos])
+    Tc, M0, M, N, Fw = _t_pos({'rr': 1, 'ss': 1, 'gg': 1, 'hh': 1, 'wg': 1})
+    np.testing.assert_allclose(M['hh'], M0['hh'])     # without 'wh' the hail stays dry
+
+
+def test_t_pos_needs_wet_graupel():
+    with pytest.raises(ValueError):
+        _t_pos({'rr': 1, 'ss': 1, 'gg': 1})
