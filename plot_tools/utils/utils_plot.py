@@ -8,7 +8,7 @@ import pandas as pd
 import matplotlib
 import matplotlib as mpl
 import matplotlib.pyplot as plt
-from .tables import read_table_params, read_table_dataframe, table_exists
+from .tables import read_table_params, read_table_dataframe, table_exists, is_per_particle, at_concentration
 
 # ====== BASIC DEFINITIONS ====== #
 # Plot style
@@ -191,8 +191,10 @@ def read_table(table_path,delim,axeX,method):
     df=read_table_dataframe(table_path)  # NetCDF (<table>.nc) or text table
     Tcol=df['Tc'].to_numpy()
     ELEVcol=df['ELEV'].to_numpy()
-    if (axeX=='M'): P3col=df['P3'].to_numpy()                            
-    else: P3col=df['Fw'].to_numpy()
+    Fwcol = df['Fw'].to_numpy()
+    # 2-moment species and pristine ice: one particle per m3 as a function of the mean mass Mmean = M/N, set to
+    # the concentration of the curve in plot_table
+    settings['per_particle'] = is_per_particle(df)
     
     if method == 'Tmatrix':
         dpol[method]['Zh'],dpol[method]['Zdr']=df['zhh'].to_numpy(),df['zdr'].to_numpy()
@@ -206,8 +208,8 @@ def read_table(table_path,delim,axeX,method):
         dpol['Rayleigh']['Zh'],dpol['Rayleigh']['Zdr']=df['zhhR'].to_numpy(),df['zdrR'].to_numpy()
         dpol['Rayleigh']['Rhohv'],dpol['Rayleigh']['Kdp']=df['rhohvR'].to_numpy(),df['kdpR'].to_numpy()
         
-    xaxis=df[pltX[axeX]].to_numpy()
-    return settings, Tcol, ELEVcol, P3col, dpol,xaxis
+    xaxis=df['Mmean' if (axeX == 'M' and settings['per_particle']) else pltX[axeX]].to_numpy()
+    return settings, Tcol, ELEVcol, Fwcol, dpol,xaxis
 
 
 
@@ -329,13 +331,12 @@ def nearest_grid_value(col:np.ndarray, value:float, name:str='', log:bool=False)
 
 
 
-def select_rows(Tcol:np.ndarray, ELEVcol:np.ndarray, P3col:np.ndarray,
-                T:float, ELEV:float, P3:float, logP3:bool=False):
-    """Indices of the table rows at the grid values closest to (T, ELEV, P3)."""
+def select_rows(Tcol:np.ndarray, ELEVcol:np.ndarray, Fwcol:np.ndarray, T:float, ELEV:float, Fw:float):
+    """Indices of the table rows at the grid values closest to (T, ELEV, Fw)."""
     Tsel = nearest_grid_value(Tcol, T, 'Tc')
     ELEVsel = nearest_grid_value(ELEVcol, ELEV, 'ELEV')
-    P3sel = nearest_grid_value(P3col, P3, 'P3', log=logP3)
-    return np.where((Tcol == Tsel) & (ELEVcol == ELEVsel) & (P3col == P3sel))
+    Fwsel = nearest_grid_value(Fwcol, Fw, 'Fw')
+    return np.where((Tcol == Tsel) & (ELEVcol == ELEVsel) & (Fwcol == Fwsel))
 
 
 
@@ -343,7 +344,7 @@ def plot_table(h:str, axeX:str, param:dict,
                which_dpolVar:list, figAx,
                method:str, color:str, moment:int,
                legend:str|None, subfigRow:str|None,
-               Fw:float, Nc:int, P3col:np.ndarray,
+               Fw:float, Nc:int, Fwcol:np.ndarray,
                Tcol:np.ndarray, ELEVcol:np.ndarray,
                dpolDict:dict, xaxis:np.ndarray,
                isRef:bool=False,nbRef:int=1,
@@ -365,10 +366,10 @@ def plot_table(h:str, axeX:str, param:dict,
         else :
             alpha=0.6
         
-    if axeX == 'M' and (moment == 2 or h == 'ii'):  # P3 is a concentration
-        rows = select_rows(Tcol, ELEVcol, P3col, T_dict[h], 0, Nc if moment == 2 else Nii, logP3=True)
-    else :  # P3 is the liquid water fraction
-        rows = select_rows(Tcol, ELEVcol, P3col, T_dict[h], 0, Fw)
+    rows = select_rows(Tcol, ELEVcol, Fwcol, T_dict[h], 0, Fw)
+    # per_particle table (2-moment species, pristine ice): N particles per m3 of mean mass Mmean, content N Mmean
+    N = (Nc if moment == 2 else Nii) if (axeX == 'M' and param.get('per_particle')) else None
+    x = xaxis[rows] if N is None else N * xaxis[rows]
     lgd_label = set_legend(whichLegend=legend, SIGBETA=SIGBETA,
                            ARfunc=ARfunc, ARcnst=ARcnst,
                            DSTYfunc=DSTYfunc, Frim=Frim,
@@ -390,8 +391,10 @@ def plot_table(h:str, axeX:str, param:dict,
             ls_plot = ls_method
             if isRef and (legend=='liquid_water_fraction' or legend=='number_concentration'): ls_plot = {method:'--'}
         for m in listMethod :
-            yaxis = dpolDict[m][varName]
-            figAx[ivar].plot(xaxis[rows],yaxis[rows],
+            yaxis = dpolDict[m][varName][rows]
+            if N is not None:
+                yaxis = at_concentration(varName, yaxis, N)
+            figAx[ivar].plot(x,yaxis,
                              label=lgd_label+f'\n{m}',
                              linewidth=lw,
                              color=color,

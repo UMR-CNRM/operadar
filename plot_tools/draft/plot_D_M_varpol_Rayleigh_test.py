@@ -105,9 +105,9 @@ for var in listvar:
                 ELEV = df['ELEV'].to_numpy()
 
                 if plot == 'M':
-                    P3col = df['P3'].to_numpy()
+                    third_col = df['N' if 'N' in df else 'Fw'].to_numpy()
                 else:
-                    P3col = df['Fw'].to_numpy()
+                    third_col = df['Fw'].to_numpy()
 
                 vn = {
                     'Zh': df['zhh'].to_numpy(),
@@ -132,12 +132,12 @@ for var in listvar:
                 # Gestion des cas spéciaux
                 if typeh in ['wg', 'wh']:
                     for iFw, Fw in enumerate(Fw_list):
-                        ind = np.where((Tcol == T_dict[typeh]) & (ELEV == ELEVsel) & (P3col == Fw))
+                        ind = np.where((Tcol == T_dict[typeh]) & (ELEV == ELEVsel) & (third_col == Fw))
                         label = f"Fw={Fw}"
                         ax[itypeh].plot(x[ind], vn[var][ind], label=label, color=color[band], ls=Fw_ls[iFw], linewidth=3)
                 elif (typeh == 'ii' and plot == 'M') or (plot == 'M' and moments[micro][typeh] == "2M"):
                 
-                    expNcol = np.log10(P3col)
+                    expNcol = np.log10(third_col)
                 
                     for iN, expN in enumerate(expN_list):
                 
@@ -165,7 +165,7 @@ for var in listvar:
                             linewidth=3
                         )
                 else:
-                    ind = np.where((Tcol == T_dict[typeh]) & (ELEV == ELEVsel) & (P3col == Fwsel))
+                    ind = np.where((Tcol == T_dict[typeh]) & (ELEV == ELEVsel) & (third_col == Fwsel))
                     ax[itypeh].plot(x[ind], vn[var][ind], label=band, color=color[band], linewidth=3)
                     print(
                         f"{typeh} {band} : "

@@ -24,11 +24,10 @@ def initialize_table_dictionary(dpol2add:list,
                           'Tcmin', 'Tcstep', 'Tcmax',
                           'Fwmin', 'Fwstep', 'Fwmax', 
                           'expMmin', 'expMstep', 'expMmax',
-                          'expCCmin', 'expCCstep', 'expCCmax',
                           'expMmeanmin', 'expMmeanstep', 'expMmeanmax',
                           'layout',
                           ]
-    columns_to_loop_over = ['Tc', 'ELEV', 'M', 'Fw', 'N']
+    columns_to_loop_over = ['Tc', 'ELEV', 'M', 'Fw']
     columns_to_retrieve = retrieve_needed_columns(dpol2add=dpol2add,
                                                   scattering_method=method,
                                                   test_mode=test_mode,
@@ -225,7 +224,7 @@ def read_and_extract_tables_content(band: str,
     
     # If testing interpolation, ensure we have the grid coordinates in the dict
     if test_interpolation: 
-        columns_to_retrieve.extend(['Tc', 'ELEV', 'M', 'Fw', 'N'])
+        columns_to_retrieve.extend(['Tc', 'ELEV', 'M', 'Fw'])
     
     for h in hydrometeors:
         if h == 'cc':
@@ -238,11 +237,20 @@ def read_and_extract_tables_content(band: str,
 
         if verbose: print("\tReading min/step/max for", h, "in", nomfileCoefInt)
         params = read_table_params(nomfileCoefInt)
-        # layout of the table: 'content' (1 moment, and the 2-moment tables made before 12/2026, whose third axis
-        # is the concentration) or 'per_particle' (2 moments since 12/2026: coefficients of one particle per m3
-        # as a function of the mean mass M/N, see tables_generator/src/tmat_integration.py)
+        # layout of the table: 'content' (1-moment species: axes Tc, ELEV, Fw, content M) or 'per_particle'
+        # (2-moment species and pristine ice: coefficients of one particle per m3 on Tc, ELEV, Fw, mean mass M/N,
+        # see tables_generator/src/tmat_integration.py)
         params.setdefault('layout', 'content')
-        optional = ('expCCmin', 'expCCstep', 'expCCmax', 'expMmeanmin', 'expMmeanstep', 'expMmeanmax')
+        per_particle = params['layout'] == 'per_particle'
+        if (moments[h] == 2 or h == 'ii') and not per_particle:
+            raise ValueError(
+                f"{nomfileCoefInt}: 2-moment table of the former layout (concentration axis N, made before 12/2026), "
+                "no longer read by operadar. Make it again per particle from the TmatCoefDiff table of the same "
+                "folder (a few seconds, no T-matrix computation): generate_tables.sh, or "
+                "python tables_generator/src/tmat_integration.py <folder> <type> <band> <scheme> <moment> "
+                "--out <table>.nc. To reproduce results of operadar v1.1.0 or earlier, use that version with its "
+                "tables.")
+        optional = ('expMmeanmin', 'expMmeanstep', 'expMmeanmax')
         for value in parameters_to_retrieve:
             if value in params:
                 table_dict[value][h] = params[value]
@@ -253,24 +261,15 @@ def read_and_extract_tables_content(band: str,
 
         # Only the needed columns are read (NetCDF: only these variables are loaded)
         if verbose: print("\tRetrieving necessary columns in the table for", h)
-        to_read = list(dict.fromkeys('P3' if c in ('Fw', 'N') else c for c in columns_to_retrieve))
-        if params['layout'] == 'per_particle':   # no content axis: grid of the mean mass M/N
-            to_read = ['Mmean' if c == 'M' else c for c in to_read]
+        # fourth axis: content M (1 moment) or mean mass Mmean = M/N (per_particle), stored under 'M'
+        fourth = 'Mmean' if per_particle else 'M'
+        to_read = list(dict.fromkeys(fourth if c == 'M' else c for c in columns_to_retrieve))
         columns = read_table_columns(nomfileCoefInt, to_read)  # 'Infinity' values are read as NaN
         # float64 for the computations (products like sighh*sigvv underflow in float32)
         columns = {c: v.astype(np.float64, copy=False) for c, v in columns.items()}
 
         for columnName in columns_to_retrieve:
-            # ---- Logic for P3 (Fw or N) ----
-            if columnName == 'M' and params['layout'] == 'per_particle':
-                table_dict['M'][h] = columns['Mmean']
-            elif columnName == 'Fw' or columnName == 'N':
-                if moments[h] == 1 and h != 'ii' or params['layout'] == 'per_particle':
-                    table_dict['Fw'][h] = columns['P3']
-                else:
-                    table_dict['N'][h] = columns['P3']
-            else:
-                table_dict[columnName][h] = columns[columnName]
+            table_dict[columnName][h] = columns[fourth if columnName == 'M' else columnName]
 
         del columns
 

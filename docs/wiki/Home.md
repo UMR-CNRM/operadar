@@ -22,8 +22,9 @@ me know (clotilde.augros@meteo.fr), and in any case **before any publication or 
 with it**. The right options (lookup tables, mixed phase, snow and ice assumptions, radar band and geometry) depend
 on the model, the microphysics scheme and the radar, and some combinations are still being evaluated: I would be
 happy to help you choose the most suitable ones and, where it makes sense, to be involved in the work. This also
-helps to follow and acknowledge the uses of OPERADAR, which is essential to keep developing it. Please also cite the
-references given in [How to cite](#how-to-cite).
+helps to follow and acknowledge the uses of OPERADAR, which is essential to keep developing it. Before the
+submission of a paper, I can also make a release of OPERADAR (Git tag and Zenodo DOI) that corresponds exactly to the
+version used in the study, to be cited in the code availability section (see [How to cite](#how-to-cite)).
 
 # Documentation
 * This wiki: [Installation](https://github.com/UMR-CNRM/operadar/wiki/Installation-tutorial), [Simulation configuration](https://github.com/UMR-CNRM/operadar/wiki/Simulation-configuration) (all the options), [Execution](https://github.com/UMR-CNRM/operadar/wiki/Execution-of-operadar), [Recommended options by use case](https://github.com/UMR-CNRM/operadar/wiki/Recommended-options) (including the snow options), [Lookup tables](https://github.com/UMR-CNRM/operadar/wiki/Generation-of-the-lookup-tables), [Plot tools](https://github.com/UMR-CNRM/operadar/wiki/Plot-tools).
@@ -88,6 +89,21 @@ If you use `operadar` in a published work, please cite the following papers:
 * David, Cloé, et al. “Improved Simulation of Thunderstorm Characteristics and Polarimetric Signatures with LIMA Two-Moment Microphysics in AROME.” Atmospheric Measurement Techniques, vol. 18, no. 15, Aug. 2025, pp. 3715–45. Copernicus Online Journals, https://doi.org/10.5194/amt-18-3715-2025.
 
 
+**Code availability section** of a paper: cite the version of OPERADAR used, archived on Zenodo (ask me for a
+release matching the state of the code you used, see [Using OPERADAR in your work](#using-operadar-in-your-work)).
+For example (Copernicus journals such as GMD or AMT):
+
+> *Code availability.* The polarimetric radar forward operator OPERADAR (version vX.Y.Z) used in this study is
+> available under the CeCILL-C licence at https://github.com/UMR-CNRM/operadar and is archived on Zenodo
+> (Augros and David, YYYY, https://doi.org/10.5281/zenodo.NNNNNNN). The lookup tables were computed with the
+> table generator of OPERADAR (configuration David2026PhD, X and W bands), based on the T-matrix code of
+> Mishchenko and Travis (1994).
+
+with the reference: Augros, C. and David, C.: OPERADAR: polarimetric radar forward operator for AROME and
+Meso-NH, version vX.Y.Z, Zenodo [code], https://doi.org/10.5281/zenodo.NNNNNNN, YYYY.
+(vX.Y.Z, YYYY and the DOI are those of the Zenodo record of the version used; the lookup table configuration and
+bands are those of the study.)
+
 You should also cite the Fortran 77 T-matrix code that is employed to generate the scattering coefficients with the T-matrix method:
 
 * Mishchenko, M. I., & Travis, L. D. (1994). T-matrix computations of light scattering by large spheroidal particles. Optics Communications, 109(1), 16–21. [http://www.sciencedirect.com/science/article/pii/0030401894907315](http://www.sciencedirect.com/science/article/pii/0030401894907315)
@@ -97,7 +113,7 @@ You should also cite the Fortran 77 T-matrix code that is employed to generate t
 # Major updates
 
 ## After v1.1.0 (in master, not yet in a release)
-* **LIMA full 2-moment**: 2-moment snow, graupel and hail of LIMA (`NMOM_S`, `NMOM_G`, `NMOM_H` = 2; concentrations `CSNOW`, `CGRAUPEL`, `CHAIL` of Meso-NH), 2-moment melting graupel and hail; tables of `generate_tables.sh --lima-2m` with the PSD shape of PHYEX, as coefficients of one particle as a function of the mean mass M/N (2-moment tables about 100 times smaller and faster to make; older 2-moment tables still read); check of the numbers of moments of the configuration; several ice habits of LIMA (`LCRYSTAL_SHAPE`): the concentrations `CICE2` to `CICE4` are added to `CICE` (see [Simulation configuration](https://github.com/UMR-CNRM/operadar/wiki/Simulation-configuration)).
+* **LIMA full 2-moment**: 2-moment snow, graupel and hail of LIMA (`NMOM_S`, `NMOM_G`, `NMOM_H` = 2; concentrations `CSNOW`, `CGRAUPEL`, `CHAIL` of Meso-NH), 2-moment melting graupel and hail; tables of `generate_tables.sh --lima-2m` with the PSD shape of PHYEX, as coefficients of one particle as a function of the mean mass M/N (2-moment tables about 100 times smaller and faster to make; 2-moment tables of the former layout, with a concentration axis, no longer read: `generate_tables.sh` makes them again per particle in a few seconds); check of the numbers of moments of the configuration; several ice habits of LIMA (`LCRYSTAL_SHAPE`): the concentrations `CICE2` to `CICE4` are added to `CICE` (see [Simulation configuration](https://github.com/UMR-CNRM/operadar/wiki/Simulation-configuration)).
 * **Melting snow `ws`** (optional, Ryzhkov et al. 2011): lookup tables up to 5 °C (see [Generation of the lookup tables](https://github.com/UMR-CNRM/operadar/wiki/Generation-of-the-lookup-tables)).
 * **`mixed_phase_parametrization = 'T_pos'`** restored: bright band of the operational AROME operator and of the Meso-NH radar simulator (Caumont et al. 2006), for comparisons with these operators; `'Fw_posg'` stays recommended.
 

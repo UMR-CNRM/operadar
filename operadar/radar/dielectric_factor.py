@@ -8,7 +8,7 @@ hydrometeor. operadar and the lookup tables use the same convention, so that the
 the observed Zh. The values are |K|^2 of liquid water at about 10 C (Liebe et al. 1991, complex refractive index)
 rounded as in the usual radar conventions.
 
-The same values are in tables_generator/src/tmat_integration.py, Tmatrix.f and TmatrixIntegration.f90
+The same values are in tables_generator/src/tmat_integration.py and Tmatrix.f
 (tests/test_dielectric_factor.py checks that they are the same).
 """
 from __future__ import annotations

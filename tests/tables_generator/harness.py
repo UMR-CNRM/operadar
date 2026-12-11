@@ -1,23 +1,20 @@
 # Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
 # OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
-"""Helpers to build and run the Fortran table generator in an isolated sandbox.
+"""Helpers to build and run the table generator in an isolated sandbox.
 
-The two Fortran programs use hard-coded relative paths:
-  * Tmat    (run from <root>/src) reads  ../param/tmp_config and ../param/ICE3_constants.txt
-            and writes ../tables/<type>/TmatCoefDiff_<band><type>
-  * TmatInt (argv[1] = <root>/src) reads <root>/param/<MICRO>_constants.txt and
-            <root>/tables/<repo>/TmatCoefDiff_<band><type>, and writes
-            <root>/tables/<repo>/TmatCoefInt_<MICRO>_<MOMENT>_<band><type>
-so every test builds a throw-away <root> tree that mimics tables_generator/.
-
-Only the standard library is used, so the tests run without the operadar
-Python environment.
+  * Tmat (Fortran, run from <root>/src) reads ../param/tmp_config and ../param/ICE3_constants.txt
+    and writes ../tables/<type>/TmatCoefDiff_<band><type> (text)
+  * the integration over the PSD (tables_generator/src/tmat_integration.py) reads the NetCDF version of that
+    table (operadar/read/table_io.py to-netcdf) and writes TmatCoefInt_<scheme>_<n>M_<band><type>.nc
+so every test builds a throw-away <root> tree that mimics tables_generator/. The integration is run with the
+Python of the tests (numpy, scipy, xarray, netCDF4).
 """
 from __future__ import annotations
 
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -50,17 +47,15 @@ def lapack_dir() -> Path | None:
     return None
 
 
-def build(outdir: Path) -> tuple[Path, Path]:
-    """Compile Tmat and TmatInt into outdir (needs gfortran + LAPACK)."""
+def build(outdir: Path) -> Path:
+    """Compile Tmat into outdir (needs gfortran + LAPACK)."""
     outdir.mkdir(parents=True, exist_ok=True)
-    for f in ("Tmatrix.f", "ampld.par.f", "TmatrixIntegration.f90"):
+    for f in ("Tmatrix.f", "ampld.par.f"):
         shutil.copy(SRC / f, outdir / f)
     lap = lapack_dir()
     subprocess.run(["gfortran", "-O2", "-w", "Tmatrix.f", f"-L{lap}", "-llapack", "-lrefblas", "-o", "Tmat"],
                    cwd=outdir, check=True, capture_output=True)
-    subprocess.run(["gfortran", "-O2", "-w", "TmatrixIntegration.f90", "-o", "TmatInt"],
-                   cwd=outdir, check=True, capture_output=True)
-    return outdir / "Tmat", outdir / "TmatInt"
+    return outdir / "Tmat"
 
 
 def format_param(p: dict) -> str:
@@ -90,15 +85,14 @@ def default_param(**over) -> dict:
 
 
 class Sandbox:
-    """A throw-away copy of the tables_generator tree, with compiled binaries."""
+    """A throw-away copy of the tables_generator tree, with the compiled Tmat."""
 
-    def __init__(self, root: Path, tmat: Path, tmatint: Path):
+    def __init__(self, root: Path, tmat: Path):
         self.root = root
         (root / "src").mkdir(parents=True)
         (root / "tables").mkdir()
         shutil.copytree(PARAM, root / "param", ignore=shutil.ignore_patterns("TmatParam_*", "tmp_config"))
         shutil.copy(tmat, root / "src" / "Tmat")
-        shutil.copy(tmatint, root / "src" / "TmatInt")
 
     def run_tmat(self, param: dict) -> Path:
         typeh, band = param["type"], param["band"]
@@ -111,19 +105,24 @@ class Sandbox:
             raise RuntimeError(f"Tmat failed ({r.returncode}):\n{r.stderr[-2000:]}")
         return out
 
-    def run_tmatint(self, coefdiff: Path, repo: str, typeh: str, band: str, micro="ICE3", moment="1M",
-                    extra_coefdiff: dict[str, Path] | None = None) -> Path:
-        """Integrate a TmatCoefDiff table over the PSD (rain table is needed for melting species)."""
+    def integrate(self, coefdiff: Path, repo: str, typeh: str, band: str, scheme="ICE3", moment="1M",
+                  snow_psd: str | None = None) -> Path:
+        """Integrate a TmatCoefDiff text table over the PSD with tmat_integration.py (as generate_tables.sh):
+        conversion to NetCDF in tables/<repo>/, then TmatCoefInt_<scheme>_<moment>_<band><type>.nc."""
         d = self.root / "tables" / repo
         d.mkdir(exist_ok=True)
-        shutil.copy(coefdiff, d / coefdiff.name)
-        for name, path in (extra_coefdiff or {}).items():
-            shutil.copy(path, d / name)
-        r = subprocess.run([str(self.root / "src" / "TmatInt"), str(self.root / "src"), repo, typeh, band, micro,
-                            moment], capture_output=True, text=True, timeout=1800)
-        out = d / f"TmatCoefInt_{micro}_{moment}_{band}{typeh}"
+        text = d / f"TmatCoefDiff_{band}{typeh}"
+        if coefdiff != text:
+            shutil.copy(coefdiff, text)
+        subprocess.run([sys.executable, str(REPO / "operadar" / "read" / "table_io.py"), "to-netcdf", str(text),
+                        "--keep-text"], check=True, capture_output=True)
+        name = f"{scheme}-{snow_psd}" if snow_psd else scheme
+        out = d / f"TmatCoefInt_{name}_{moment}_{band}{typeh}.nc"
+        cmd = [sys.executable, str(SRC / "tmat_integration.py"), str(d), typeh, band, scheme, moment, "--out",
+               str(out)] + (["--snow-psd", snow_psd] if snow_psd else [])
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
         if r.returncode != 0 or not out.exists():
-            raise RuntimeError(f"TmatInt failed ({r.returncode}):\n{r.stderr[-2000:]}")
+            raise RuntimeError(f"tmat_integration.py failed ({r.returncode}):\n{r.stderr[-2000:]}")
         return out
 
 
@@ -140,9 +139,15 @@ def read_coefdiff_header(path: Path) -> dict:
 
 
 def read_coefint(path: Path) -> tuple[dict, list[dict]]:
-    """(header parameters, rows) of a TmatCoefInt file (';' separated)."""
-    lines = path.read_text().splitlines()
-    header = dict(zip(lines[0].split(";"), [v.strip() for v in lines[1].split(";")]))
-    names = lines[2].split(";")
-    rows = [dict(zip(names, map(float, l.split(";")))) for l in lines[3:] if l.strip()]
-    return header, rows
+    """(attributes, rows) of a TmatCoefInt NetCDF table: one row per (Tc, ELEV, Fw, M or Mmean), with the
+    columns Tc, ELEV, Fw, M (content, kg m-3; mean mass, kg, for a 2-moment table) and the variables."""
+    import numpy as np
+    import xarray as xr
+    with xr.open_dataset(path) as ds:
+        attrs = dict(ds.attrs)
+        mname = "Mmean" if "Mmean" in ds.dims else "M"
+        grid = np.meshgrid(*(ds[d].values.astype(float) for d in ("Tc", "ELEV", "Fw", mname)), indexing="ij")
+        cols = dict(zip(("Tc", "ELEV", "Fw", "M"), (g.ravel() for g in grid)))
+        cols.update({v: ds[v].values.astype(float).ravel() for v in ds.data_vars})
+    names = list(cols)
+    return attrs, [dict(zip(names, map(float, vals))) for vals in zip(*cols.values())]

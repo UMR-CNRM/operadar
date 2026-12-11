@@ -2,6 +2,9 @@
 
 Method: tables built with the real Tmat/TmatInt (ice permittivity fix included), operadar's linear
 interpolation emulated on a coarser grid and compared with a finer reference.
+(TmatInt was replaced by tmat_integration.py in 12/2026, same tables. In results/*.jsonl the key "p3" is the
+third axis of the tables of that time: Fw, or the concentration N of the 2-moment species and pristine ice; the
+scripts now write "fw", and the 2-moment tables are per particle, without a concentration axis.)
 Tolerances: Zh 0.05 dB, Zdr 0.02 dB, rhohv 0.002, Kdp and Ah 1 % (floors 0.01 deg/km, 0.001 dB/km),
 in cells with true Zh > -40 dBZ whose size distribution is covered by the table (Mfrac >= 0.99).
 Raw results: `results/*.jsonl` (dstep_SCX2, dstep_high2, tc2, fw4, m2, m_lima, cov2, cov_lima).

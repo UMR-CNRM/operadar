@@ -27,33 +27,32 @@ For this installation, we will use the `lapack` library.
 
    --> ALL PRECISIONS	5151370		0	(0.000%)	      0	(0.000%)
    ```
-3) Go back to `src/` and open both `makefile_createTable` and `makefile_integrationOverPsd`. Make sure the `LIBS` variable points to the previously installed version of `lapack` :
+3) Go back to `src/` and open `makefile_createTable`. Make sure the `LIBS` variable points to the previously installed version of `lapack` :
    ```shell
    LIBS = -L ./libFortran/lapack -llapack -lrefblas
    ```
-   :pencil2: NOTE : You can install `lapack` wherever you like, but you need to check that the path specified in both files corresponds to your installation.
+   :pencil2: NOTE : You can install `lapack` wherever you like, but you need to check that the path specified in the makefile corresponds to your installation.
 
 # 2. Creation of the lookup tables
 
-Now that a compiler is installed, in `tables_generator/src/`, compile the Fortran codes thanks to the makefiles. To do so, run these two commands :
+Now that a compiler is installed, in `tables_generator/src/`, compile the Fortran code thanks to the makefile:
 ```
 make -f makefile_createTable
-make -f makefile_integrationOverPsd
 ```
-Two executable named `Tmat` and `TmatInt` should have appeared. Once it's done, check that they are both executable. If not, use `chmod u+x Tmat` and `chmod u+x TmatInt`. (`TmatInt` is only needed with the option `--fortran-int`: by default the integration over the PSD is done by `tables_generator/src/tmat_integration.py`.)  
-:warning: The executables are not stored in git: compile them once after cloning, and again after any change of the Fortran sources (e.g. after a `git pull`). If they are missing, `generate_tables.sh` stops at once and prints these two commands.  
-These executable are launched by the shell script `generate_tables.sh` located at the root of the project. Thus, tables can be generated for different frequency bands, either with the default configuration or your personal configuration. They are stored under the `tables_generator/tables/` directory.
+An executable named `Tmat` should have appeared. Check that it is executable (if not, `chmod u+x Tmat`).  
+:warning: The executable is not stored in git: compile it once after cloning, and again after any change of the Fortran source (e.g. after a `git pull`). If it is missing, `generate_tables.sh` stops at once and prints this command.  
+`Tmat` and the integration over the PSD (`tables_generator/src/tmat_integration.py`) are launched by the shell script `generate_tables.sh` located at the root of the project. Thus, tables can be generated for different frequency bands, either with the default configuration or your personal configuration. They are stored under the `tables_generator/tables/` directory.
 <!--- In `generate_tables.sh`, the creation of the tables is parallelized, and each output of the loop over the hydrometeor types is redirected to a `{band}_{hydrometeor}.log` file in the `./log/` directory. ---> 
 
 Tables are created in a two-step process.
 1) For a range of temperature, elevation, liquid water fraction (if applicable) and diameters, scattering coefficients of each hydrometeor class are computed and arranged in a first table by `Tmat`.
 2) This first table is read by `tables_generator/src/tmat_integration.py` and an integration over a given particle size distribution (PSD) is performed, so new tables are created as a function of the hydrometeor content. Here, the PSD is inherited from one of the two French microphysics schemes : ICE3 (1-moment ; [Pinty and Jabouille, 1998](http://195.83.22.22/mesonh/dir_publication/pinty_jabouille_ams_ccp1998.pdf)) or LIMA (2-moments ; [Vié et al. (2016)](https://doi.org/10.5194/gmd-9-567-2016) and [Taufour et al. (2024)](https://doi.org/10.1002/qj.3283)). Currently, tables are generated twice (once with ICE3 PSD and once with LIMA PSD).
 
-`tmat_integration.py` is the Python version of the Fortran program `TmatInt` (`TmatrixIntegration.f90`): same algorithm and same tables (within the 4 significant digits of the text output of `TmatInt`, checked by `tests/tables_generator/test_tmat_integration.py`), written directly in NetCDF. `TmatInt` can still be used with the option `--fortran-int` of `generate_tables.sh` (or `--text`).
+`tmat_integration.py` replaced the Fortran program `TmatInt` in December 2026 (same algorithm and same tables, within the 4 significant digits of the text output of `TmatInt`), and writes the tables directly in NetCDF. The options `--fortran-int` and `--text` of `generate_tables.sh` were removed with `TmatInt`.
 
 **Snow PSD options.** The snow PSD is an option of the microphysics scheme (the mass-size relation of snow is the one of the scheme), integrated for snow (`ss`) and the solid part of melting snow (`ws`):
 * default: gamma PSD of the scheme;
-* `W23`: Wurtz et al. (2023), slope parameter a function of the temperature (the schemes `ICJW` and `LIMC` of `TmatInt` are ICE3 and LIMA with this option);
+* `W23`: Wurtz et al. (2023), slope parameter a function of the temperature (the former scheme names `ICJW` and `LIMC` are ICE3 and LIMA with this option, still accepted by `tmat_integration.py`);
 * `F07ML`, `F07TR`: [Field et al. (2007)](https://doi.org/10.1002/qj.104) mid-latitude and tropical (used by RTTOV-SCATT), a function of the snow content and of the temperature (limited to -60 to 0 °C).
 
 The tables are named `TmatCoefInt_<scheme>-<option>_1M_<band>ss.nc` (e.g. `TmatCoefInt_ICE3-F07ML_1M_Css.nc`) and used by operadar with `snow_psd = 'F07ML'` (for example) in the configuration file. They are made by `generate_tables.sh --snow-psd F07ML,F07TR,W23 ...` or, for an existing table folder, e.g. C band of David2026PhD:
@@ -76,8 +75,10 @@ of the concentration N is N times the PSD of one particle per m<sup>3</sup> of m
 `(Tc, ELEV, Fw, Mmean)`, Mmean = M/N the mean mass of the particles (kg), and operadar interpolates them at M/N and
 multiplies them by N. Fw is a true axis for the melting species (one value, 0, for the dry species). Before
 December 2026 the 2-moment tables had a concentration axis (`(Tc, ELEV, N, M)`, 91 values of N): the same
-information 91 to 131 times larger, and no 2-moment melting species. These tables (and those of `--fortran-int`)
-are still read. Sizes at W band: 2-moment graupel 157 MB → 0.6 MB, integrated in about 1 s instead of 1 minute;
+information 91 to 131 times larger, and no 2-moment melting species. These tables are no longer read by operadar
+(message giving the command to make them again): `generate_tables.sh` makes them again per particle from the
+`TmatCoefDiff` tables of the folder, in a few seconds per table, without T-matrix computation. To reproduce results
+of operadar v1.1.0 or earlier, use that version with its tables. Sizes at W band: 2-moment graupel 157 MB → 0.6 MB, integrated in about 1 s instead of 1 minute;
 2-moment melting graupel 1.0 GB (1-moment: 0.6 GB; with a concentration axis it would be about 76 GB).
 
 **Melting snow (`ws`)**: parameter files `TmatParam_<band>ws_David2026PhD`, melting snow of
@@ -116,10 +117,10 @@ The option `-j N` runs `Tmat` and the integration over the PSD as N parallel pro
 Tables will be stored under `tables_generator/tables/<configuration>/` (e.g. `tables/David2026PhD/`) and named after the hydrometeor type, the frequency band, and the microphysics scheme and number of moments used for the integration over the diameters. For example, `TmatCoefInt_ICE3_1M_Crr.nc` will be the table of scattering coefficients in rain, simulated by a C band radar and with the ICE3 PSD (`TmatCoefInt_LIMA_2M_Crr.nc` with the 2-moment LIMA PSD). The single-particle tables are `TmatCoefDiff_Crr.nc`, and the `Tmat` logs `Tmat_Crr.log`.
 
 ### Table format (NetCDF)
-`Tmat` writes text tables, which `generate_tables.sh` converts to NetCDF (`<table>.nc`, about 10 times smaller) before deleting the text files; `tmat_integration.py` reads them and writes the integrated tables directly in NetCDF. This needs a Python with `xarray`, `netCDF4` and `scipy` (the operadar environment): activate it before running the script, or give it with `PYTHON=/path/to/python ./generate_tables.sh ...`. The option `--text` keeps the text tables (no conversion; the integration is then done by `TmatInt`).
+`Tmat` writes text tables, which `generate_tables.sh` converts to NetCDF (`<table>.nc`, about 10 times smaller) before deleting the text files; `tmat_integration.py` reads them and writes the integrated tables directly in NetCDF. This needs a Python with `xarray`, `netCDF4` and `scipy` (the operadar environment): activate it before running the script, or give it with `PYTHON=/path/to/python ./generate_tables.sh ...`.
 
 In a NetCDF table, each column of the former text table is a variable on the grid of the table:
-* `TmatCoefInt_*`: dimensions `(Tc, ELEV, Fw, M)` for 1-moment species (M in kg/m³), `(Tc, ELEV, Fw, Mmean)` for 2-moment species and pristine ice (coefficients of one particle per m³, Mmean = M/N in kg, attribute `layout = per_particle`; tables made before December 2026: `(Tc, ELEV, N, M)`, N in m⁻³);
+* `TmatCoefInt_*`: dimensions `(Tc, ELEV, Fw, M)` for 1-moment species (M in kg/m³), `(Tc, ELEV, Fw, Mmean)` for 2-moment species and pristine ice (coefficients of one particle per m³, Mmean = M/N in kg, attribute `layout = per_particle`; tables made before December 2026: `(Tc, ELEV, N, M)`, N in m⁻³, no longer read by operadar);
 * `TmatCoefDiff_*`: dimensions `(Tc, ELEV, Fw, D)` (D in mm).
 
 Variables: `sighh`, `sigvv`, `REdeltaco`, `IMdeltaco`, `zhh`, `zdr`, `kdp`, `rhohv`, `Ah`, `Av` (T-matrix), the same with the suffix `R` (Rayleigh), `RR` (rain rate) and `Mfrac` for the integrated tables, and `Dm`, `Deq`, `Deqm`, `Deqr`, `Deqrm` for the single-particle tables. The header parameters (`Tcmin`, `Tcstep`, `ELEVmax`, `expMmin`, `LAM`, `canting`, `ARfunc`...) are global attributes. Values are stored in single precision (as computed by the Fortran programs) and compressed.
@@ -133,7 +134,7 @@ ds = xr.open_dataset("tables_generator/tables/David2026PhD/TmatCoefInt_ICE3_1M_C
 ds.zdr.sel(Tc=10, ELEV=0, Fw=0).plot(x="M", xscale="log")
 ds.kdp.sel(Tc=10, Fw=0).sel(M=1e-3, method="nearest").plot()   # Kdp as a function of the elevation
 ```
-or looked at with `ncdump -h` or `ncview`. operadar reads only the variables it needs. `operadar/read/table_io.py` converts tables between the two formats (`python operadar/read/table_io.py to-netcdf TABLE` converts a text table, e.g. from an older version; `to-text TABLE.nc` writes a single-particle table back to text, which `generate_tables.sh` does automatically when `TmatInt` needs it).
+or looked at with `ncdump -h` or `ncview`. operadar reads only the variables it needs. `python operadar/read/table_io.py to-netcdf TABLE` converts a text table (e.g. from an older version) to NetCDF; `generate_tables.sh` also converts the text tables it finds in the output folder.
 
 :warning: Existing tables are kept: `generate_tables.sh` only computes the missing ones. To regenerate a table (e.g. after an update of the code or of the parameter files), delete the old `TmatCoefDiff_*` and `TmatCoefInt_*` files (`.nc` or text) first.
 
@@ -221,11 +222,13 @@ The scripts of the `plot_tools/` folder plot the tables (run them from this fold
 
 | Script | What it shows | Configuration |
 |---|---|---|
-| `plot_tables_2D.py` | 2D maps of the full tables: content × temperature, content × Fw, content × N, diameter × temperature, diameter × Fw | command line |
+| `plot_tables_2D.py` | 2D maps of the full tables: content × temperature, content × Fw, diameter × temperature, diameter × Fw (2-moment species and pristine ice: at a chosen concentration N, option `--N`) | command line |
 | `plot_D_M_varpol_alltypes.py` | curves of all types on one figure (one band), as a function of the content M or of the diameter D | variables at the top of the file |
 | `plot_D_M_varpol_Rayleigh.py` | one panel per type, one curve per band, T-matrix and Rayleigh | variables at the top of the file |
 | `plot_theoretical_varpol.py` | sensitivity to the table options (axis ratio, density, dielectric function, Fw, N...) | command line |
 | `plot_2Dmaps.py` | maps of the simulated radar variables (operadar outputs) | variables at the top of the file |
+
+**Verification report.** `python plot_tables_check.py --band C` (one band: 2D maps of every table) or `python plot_tables_check.py --bands all` (multi-frequency curves) chains the inventory of the tables, automatic checks (integrity, Rayleigh limit, spheres, coverage of the size distribution, smoothness, tables read by operadar) and the figures, and writes a report (`report.html`) in `plot_tools/IMG/tables_check/`: run it after each change of the tables.
 
 **Start with the 2D maps** to check a new set of tables:
 ```
@@ -235,7 +238,7 @@ python plot_tables_2D.py --band C --micro LIMA --types rr cl cs ii  # 2-moment L
 python plot_tables_2D.py --band W --config David2025AMT --types ss --vars Zh Zdr --Tc -20
 python plot_tables_2D.py --band C --types rr wg --elev 60             # at 60° elevation
 ```
-For each type they show Zh, Zdr, Kdp, rhohv, Ah and the difference with the Rayleigh approximation (Mie effects). The maps of the integrated tables also show `Mfrac`, a variable of the `TmatCoefInt_*` tables: the fraction of the content M carried by particles inside the diameter range of the table, computed from the size distribution. **Hatched areas (Mfrac < 0.99) are where the size distribution is cut by the table, so the values there are too low.** In realistic conditions this only happens for ICE3 snow above about 6 g/m³, for very heavy ice crystals and for drizzle-size LIMA cloud drops.
+For each type they show Zh, Zdr, Kdp, rhohv, Ah and the difference with the Rayleigh approximation (Mie effects), for the two tables of the type: the **single-particle** table (`single_particle_*.png`, one particle of diameter D, the same for every scheme: to check the T-matrix computation) and the **integrated** table (`integrated_*.png`, values for the size distribution of the scheme, those used by operadar; for the 2-moment species and pristine ice, `integrated_*_MoverN-Tc.png` shows the per-particle table as stored, as a function of the mean mass M/N, valid for every concentration, and `integrated_*_M-Tc.png` the values for the concentration of option `--N`). A caption under each figure recalls its content and what to check. The maps of the integrated tables also show `Mfrac`, a variable of the `TmatCoefInt_*` tables: the fraction of the content M carried by particles inside the diameter range of the table, computed from the size distribution. **Hatched areas (Mfrac < 0.99) are where the size distribution is cut by the table, so the values there are too low.** In realistic conditions this only happens for ICE3 snow above about 6 g/m³, for very heavy ice crystals and for drizzle-size LIMA cloud drops.
 
 Then use the curves for a closer look, e.g. in `plot_D_M_varpol_alltypes.py` set
 ```python
@@ -244,4 +247,34 @@ band,color_list,typeh_list ='C',['b','k','c','g','gray','gray','r'],['rr','cl','
 listplot=['M','D']
 listvar=['Zh','Zdr','Kdp']
 ```
-and run `python plot_D_M_varpol_alltypes.py`. When a requested temperature, Fw or concentration is not on the table grid, the scripts use the closest value and print a warning.
+and run `python plot_D_M_varpol_alltypes.py`. When a requested temperature or Fw is not on the table grid, the scripts use the closest value and print a warning. The 2-moment species and pristine ice (tables per particle) are shown for the concentrations `Nii` and `N2M` set at the top of the scripts.
+
+# 4. Comparing two versions of the tables
+
+Before a release that changes the tables, compare the new tables with those of the previous version (and the
+operadar outputs of a few reference cases) with `tables_generator/tools/compare_versions.py`:
+```
+python tables_generator/tools/compare_versions.py <reference folder> tables_generator/tables/David2026PhD \
+       --out docs/reports/<date>_tables_vs_<version> --bands C W \
+       --expected tables_generator/tools/expected_differences_since_v1.0.1.txt \
+       --outputs <reference output 1>.nc <new output 1>.nc ...
+```
+The tables may be of any version and format (text tables of the Fortran `TmatInt`, 2-moment tables with a
+concentration axis, per-particle tables): both versions are evaluated at the same points (temperature, elevation,
+Fw, content M, concentration N), the nodes of the reference table, leaving out the points where the size
+distribution is mostly outside the table (`Mfrac` < 0.9). The report (`report.md`) gives:
+* the integrity of the new tables (layout, column names, non-finite values) and the tables read by operadar for
+  each band and scheme;
+* the tables found in one version only;
+* the differences per table and variable (median, 99th percentile, maximum; zhh, zdr in dB, linear coefficients
+  as 10 log10 of the ratio), and the tables above the tolerances with the explanation of the expected differences
+  (file `--expected`, one rule `glob pattern[:variables] | explanation` per line): **a flagged table without
+  explanation must be understood before the release**;
+* the differences of the operadar outputs (`--outputs`, points with Zh > -20 dBZ);
+* figures: curves of each type for the two versions (`fig/curves_<band>_<scheme>.png`) and maps of the
+  differences of the flagged tables (`fig/change_<table>.png`).
+
+The full set of curves and 2D maps of section 3 is only needed for a major change (scattering method, particle
+parameters); for the other changes the figures of the comparison are enough. The tables are too large for the
+continuous integration: run the comparison locally before each release, and keep the tables of each released
+version (with the version number) so that the next version can be compared with them.

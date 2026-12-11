@@ -57,614 +57,133 @@ C
 C   6.  M. I. Mishchenko, Calculation of the amplitude matrix
 C       for a nonspherical particle in a fixed orientation,
 C       Appl. Opt. vol. 39, 1026-1031 (2000).
-
-C   These papers are available in the .pdf format at the web site
 C
-C   http://www.giss.nasa.gov/~crmim/publications/
-C
-C   or in hardcopy upon request from Michael Mishchenko
-C   Please e-mail your request to crmim@giss.nasa.gov.
-C
-C   A comprehensive book "Scattering, Absorption, and Emission of
-C   Light by Small Particles" (Cambridge University Press, Cambridge,
-C   2002) is also available in the .pdf format at the web site
-C
-C   http://www.giss.nasa.gov/~crmim/books.html
-
-C   One of the main advantages of the T-matrix method is that the      
-C   T-matrix for a given nonspherical particle needs to be computed    
-C   only once and then can be used any number of times for computing   
-C   the amplitude and phase matrices for any directions of the incident 
-C   and scattered beams.  This makes the T-matrix method           
-C   extremely convenient and efficient in averaging over particle      
-C   orientations and/or directions of incidence (or scattering).       
-                                                                       
-C   The use of extended precision variables (Ref. 1) can significantly
-C   increase the maximum convergent equivalent-sphere size parameter 
-C   and make it well larger than 100 (depending on refractive index    
-C   and aspect ratio).  The extended-precision code is also available. 
-C   However, the use of extended precision varibales results in a      
-C   greater consumption of CPU time.                                   
-C   On IBM RISC workstations, that code is approximately               
-C   five times slower than this double-precision code.  The            
-C   CPU time difference between the double-precision and extended-     
-C   precision codes can be larger on supercomputers.                   
-                                                                       
-C   This is the first part of the full T-matrix code.  The second part,
-C   lpq.f, is completely independent of the first part. It contains no
-C   T-matrix-specific subroutines and can be compiled separately.
-C   The second part of the code replaces the previously implemented
-C   standard matrix inversion scheme based on Gaussian elimination
-C   by a scheme based on the LU factorization technique.
-C   As described in Ref. 3 above, the use of the LU factorization is
-C   especially beneficial for nonabsorbing or weakly absorbing particles.
-C   In this code we use the LAPACK implementation of the LU factorization
-C   scheme. LAPACK stands for Linear Algebra PACKage. The latter is
-C   publicly available at the following internet site:
-C
-C   http://www.netlib.org/lapack/
- 
-                                                                       
-C   INPUT PARAMETERS:                                                  
-C                                                                      
-C      AXI - equivalent-sphere radius                                  
-C      RAT = 1 - particle size is specified in terms of the            
-C                equal-volume-sphere radius                             
-C      RAT.ne.1 - particle size is specified in terms of the           
-C                equal-surface-area-sphere radius                      
-C      LAM - WAVELENGTH OF INCIDENT LIGHT                                       
-C      MRR and MRI - real and imaginary parts of the refractive        
-C                  index                                               
-C      EPS and NP - specify the shape of the particles.                
-C             For spheroids NP=-1 and EPS is the ratio of the          
-C                 horizontal to rotational axes.  EPS is larger than   
-C                 1 for oblate spheroids and smaller than 1 for        
-C                 prolate spheroids.                                   
-C             For cylinders NP=-2 and EPS is the ratio of the          
-C                 diameter to the length.                              
-C             For Chebyshev particles NP must be positive and 
-C                 is the degree of the Chebyshev polynomial, while     
-C                 EPS is the deformation parameter (Ref. 5).                    
-C             For generalized Chebyshev particles (describing the shape
-C                 of distorted water drops) NP=-3.  The coefficients
-C                 of the Chebyshev polynomial expansion of the particle
-C                 shape (Ref. 7) are specified in subroutine DROP.
-C      DDELT - accuracy of the computations                            
-C      NDGS - parameter controlling the number of division points      
-C             in computing integrals over the particle surface (Ref. 5).        
-C             For compact particles, the recommended value is 2.       
-C             For highly aspherical particles larger values (3, 4,...) 
-C             may be necessary to obtain convergence.                  
-C             The code does not check convergence over this parameter. 
-C             Therefore, control comparisons of results obtained with  
-C             different NDGS-values are recommended.                   
-C      ALPHA and BETA - Euler angles (in degrees) specifying the orientation 
-C            of the scattering particle relative to the laboratory reference
-C            frame (Refs. 6 and 7).
-C      THET0 - zenith angle of the incident beam in degrees
-C      THET - zenith angle of the scattered beam in degrees    
-C      PHI0 - azimuth angle of the incident beam in degrees    
-C      PHI - azimuth angle of the scattered beam in degrees   
-C            (Refs. 6 and 7)
-C      ALPHA, BETA, THET0, THET, PHI0, and PHI are specified at the end of
-C      the main program before the line                                    
-C                                                                      
-C       "CALL AMPL (NMAX,...)"                     
-C                                                                      
-C      The part of the main program following the line 
-C                                                                      
-C       "COMPUTATION OF THE AMPLITUDE AND PHASE MATRICES"               
-C                                                                      
-C      can be repeated any number of times.  At this point the T-matrix 
-C      for the given scattering particle has already     
-C      been fully computed and can be repeatedly used in computations  
-C      for any directions of illumination and scattering and any particle
-C      orientations.              
-                                                                       
-C   OUTPUT PARAMETERS:                                                 
-C                                                                      
-C      Elements of the 2x2 amplitude matrix       
-C      Elements of the 4x4 phase matrix
-                                                                       
-C   Note that LAM and AXI must be given in the same units of length        
-C   (e.g., microns).                                                          
-                                                                       
-C   The convergence of the T-matrix method for particles with          
-C   different sizes, refractive indices, and aspect ratios can be      
-C   dramatically different.  Usually, large sizes and large aspect     
-C   ratios cause problems.  The user of this code                      
-C   should "play" a little with different input parameters in          
-C   order to get an idea of the range of applicability of this         
-C   technique.  Sometimes decreasing the aspect ratio                  
-C   from 3 to 2 can increase the maximum convergent equivalent-        
-C   sphere size parameter by a factor of several.                      
-                                                                       
-C   The CPU time required rapidly increases with increasing ratio      
-C   radius/wavelength and/or with increasing particle asphericity.     
-C   This should be taken into account in planning massive computations.
-                                                                       
-C   Execution can be automatically terminated if dimensions of certain 
-C   arrays are not big enough or if the convergence procedure decides  
-C   that the accuracy of double-precision variables is insufficient  
-C   to obtain a converged T-matrix solution for given particles.       
-C   In all cases, a message appears explaining                         
-C   the cause of termination.                                          
-                                                                       
-C   The message                                                        
-C        "WARNING:  W IS GREATER THAN 1"                               
-C   means that the single-scattering albedo exceeds the maximum        
-C   possible value 1.  If W is greater than 1 by more than             
-C   DDELT, this message can be an indication of numerical              
-C   instability caused by extreme values of particle parameters.       
-                                                                       
-C   The message "WARNING: NGAUSS=NPNG1" means that convergence over    
-C   the parameter NG (see Ref. 2) cannot be obtained for the NPNG1     
-C   value specified in the PARAMETER statement in the file ampld.par.f.
-C   Often this is not a serious problem, especially for compact
-C   particles.
-                                                                       
-C   Larger and/or more aspherical particles may require larger
-C   values of the parameters NPN1, NPN4, and NPNG1 in the file
-C   ampld.par.f.  It is recommended to keep NPN1=NPN4+25 and
-C   NPNG1=3*NPN1.  Note that the memory requirement increases
-C   as the third power of NPN4. If the memory of
-C   a computer is too small to accomodate the code in its current
-C   setting, the parameters NPN1, NPN4, and NPNG1 should be
-C   decreased. However, this will decrease the maximum size parameter
-C   that can be handled by the code.
-
-C   In some cases any increases of NPN1 will not make the T-matrix     
-C   computations convergent.  This means that the particle is just     
-C   too "bad" (extreme size parameter and/or extreme aspect ratio      
-C   and/or extreme refractive index).                                  
-C   The main program contains several PRINT statements which are       
-C   currently commentd out.  If uncommented, these statements will     
-C   produce numbers which show the convergence rate and can be         
-C   used to determine whether T-matrix computations for given particle 
-C   parameters will converge at all, whatever the parameter NPN1 is.   
-                                                                       
-C   Some of the common blocks are used to save memory rather than      
-C   to transfer data.  Therefore, if a compiler produces a warning     
-C   message that the lengths of a common block are different in        
-C   different subroutines, this is not a real problem.                 
-                                                                       
-C   The recommended value of DDELT is 0.001.  For bigger values,       
-C   false convergence can be obtained.                                 
-                                                                       
-C   In computations for spheres, use EPS=1.000001 instead of EPS=1.    
-C   EPS=1 can cause overflows in some rare cases.                      
-                                                                       
-C   For some compilers, DACOS must be raplaced by DARCOS and DASIN     
-C   by DARSIN.                                                         
-                                                                       
-C   I would highly appreciate informing me of any problems encountered 
-C   with this code.  Please send your message to the following         
-C   e-mail address:  CRMIM@GISS.NASA.GOV.                              
+C   Usage notes of the T-matrix routines (convergence, parameters NPN1,
+C   NPN4, NPNG1 of ampld.par.f, DDELT, EPS=1.000001 for spheres) are in
+C   the original code: https://www.giss.nasa.gov/staff/mmishchenko/
+C   (file ampld.lp.f). The routines from TMD_TMAT to the end of this file
+C   are those of M. Mishchenko, split into TMD_TMAT (T-matrix of the
+C   particle) and TMD_AMPL (amplitudes for one elevation).
 
 C   WHILE THE COMPUTER PROGRAM HAS BEEN TESTED FOR A VARIETY OF CASES,
 C   IT IS NOT INCONCEIVABLE THAT IT CONTAINS UNDETECTED ERRORS. ALSO,
 C   INPUT PARAMETERS CAN BE USED WHICH ARE OUTSIDE THE ENVELOPE OF
 C   VALUES FOR WHICH RESULTS ARE COMPUTED ACCURATELY. FOR THIS REASON,
 C   THE AUTHORS AND THEIR ORGANIZATION DISCLAIM ALL LIABILITY FOR
-C   ANY DAMAGES THAT MAY RESULT FROM THE USE OF THE PROGRAM. 
-C    ***********************************************************************
+C   ANY DAMAGES THAT MAY RESULT FROM THE USE OF THE PROGRAM.
 
-
-C    2012/06/05 Modifications C. Augros, Version V0
-C    Adaptation du programme : fusion des programmes integre dans MNH : 
-C    mode_tmat.f90 (O. Caumont, MICADO)  
-C    ampld.Hassan.lp_V2.f (H. Al Sakka DSO/CMR/DEP)
-C   !!!Attention!!! la longueur d'onde est en mm (contre en m dans MNH)
-C    
-C    Prise en compte de l'angle d'élévation
-C     Calcul au début de la fonction dielectrique, du rapport d'axes
-C    Calcul des variables pol avec Tmat + Zhh et Zvv avec Rayleigh aussi
-C    Ecriture des variables dans un fichier pour 1 diametre donne seulement
-C     Pas de prise en compte du canting angle
+C ============================================================================
+C   OPERADAR: single-particle scattering table (program Tmat)
+C ============================================================================
+C   For each temperature Tc, liquid water fraction Fw, equivolume diameter
+C   D = 10**expD (mm) and elevation ELEV of the parameter file, computes the
+C   scattering coefficients of one particle with the T-matrix method and
+C   with the Rayleigh approximation for spheroids, and writes one line of
+C   the table TmatCoefDiff_<band><type>:
+C     Tc ELEV Fw D Dm Deq Deqm Deqr Deqrm, then sighh sigvv (mm2),
+C     REdeltaco IMdeltaco, zhh zdr (dB), kdp (deg/km), rhohv, Ah Av (dB/km)
+C     of the particle (T-matrix), then the same with suffix R (Rayleigh).
+C   The table is integrated over the particle size distribution by
+C   tmat_integration.py (TmatCoefInt tables read by operadar).
+C   Steps for each particle (see the subroutines):
+C     PARTICLE_SHAPE  axis ratio, diameters, density (ARfunc, DSTYfunc)
+C     PERMITTIVITY    complex permittivity (DIEL)
+C     CANTING_RY11wetg width of the canting angle distribution if Fw > 0
+C     TMD_TMAT, TMD_AMPL, COMPUTE_SCATTERING_RAYLEIGH: amplitudes
+C     COMPUTE_VARPOL(_CANTING, _ORIENT): radar variables (canting)
+C   Inputs: parameter file (READ_PARAMETERS), ../param/ICE3_constants.txt
+C   (mass-size relation, READ_MASS_SIZE). Usage, from tables_generator/src
+C   (or through generate_tables.sh, which splits the temperatures over
+C   several processes):
+C     ./Tmat [param file [TmatCoefDiff [TmatResu [first Tc [last Tc]]]]]
+C   Wavelength LAM in mm.
 C
-C    2012/06/08 Version V1 -------------------------------- 
-C    - Integration des coef de diffusion pour plusieurs
-C    canting angles (alpha suit loi uniforme entre 0 et 180 et beta suit une loi
-C    gaussienne de moyenne 0 et d'ecart-type SIGBETA
-C    - boucle sur les diametres de 0 à 8 mm et ecriture dans un fichier qui comporte
-C    tempe, elev, sigbeta et la bande de frequence dans son nom
-C
-C    2012/08/03 Version V2 --------------------------------
-C    - Ajout d'un programme principal qui appelle TMD:
-C    TMD(LAM,ELEV,Tc,SIGBETA,EPSX,CEPS)
-C    - boucle sur LAM ou T° en dans le programme principal avec ecriture des fichier resultats 
-C     pour chaque T° et chaque LAM
-C    - les fichiers resultats sont produits dans le meme rep que le programme
-C    - Results_ contient les variables pol pour tous les diametres
-C   - SaaSbb_ contient les coefficients de diffusion
-C   - Param contient les parametres associes (K2, Cnst radar, rapport d'axe et coefs pour chaque diametre)
-C
-C   2012/10 Version V3 --------------------------------
-C   1) Le programme principal lit un fichier de parametres de type TmatParam_SIGB10Xr_01 ou
-C   SIGB10 designe une largeur spectrale de l'angle d'oscillation de 10
-C   - X pour bande X
-C   - r pour le type pluie
-C   - 01 numéro qu'on incrémente à chaque fois
-C   Les parametres lus sont: type, oscill (0 ou 1), sigbeta, DIEL (1 à 4), CEPS (1 à 5) et valeurs min, max et
-C   step de LAM, ELEV, Tc et D (voir NoticeTmatParam)
-C   2) Boucle sur LAM,ELEV,T,D et ecriture de la table
-C   
-C      2012/10/20 Modif
-C   Boucle sur LAM,T,ELEV et D pour eviter de calculer la meme constante diel pour plusieurs
-C   elevations
-C
-C   2012/11/13 Modif
-C   On ne calcule pas les variables polarimetriques pour gagner du temps
-C
-C   2013/02/19 Version V4 ----------------------------------
-C   On n'ecrit plus sigma dans le fichier de sortie
-C   
-C   2013/03/05 Ajout de Deqm le diametre max de la particule
-C   A partir de Deqm, on calcule le diametre equivalent d'une sphere Deq
-C   avec le facteur ZDMELTFACT et les parametres de la fonction de masse: xa et xb  
-C
-C   2013/04/04 Ajout boucle sur les types d'hydrométéore 
-C
-C ***************************************
-C
-C 2013/10/29 Test Dry Snow comparaison Vivekanandan 1993 (pr F. Cazenave)
-C à partir de ampld.ClotildeV4
-C
-C 2013/11 Correction erreur sur constante radar =f(Kr**2) : ne pas adapter K à chaque espèce
-C
-C 2014/01 Modifs pour etude sensibilite
-C diel : maxwell-garnett avec density MesoNH
-C oscillation: variation beta=0:1:2*sigbeta, ajout parametres
-C shape: ajout ajustement rapport d'axe poru faibles diametres pour neige et graupel
-C wet graupel: ajout lecture fw dans fichier param et colonne supplémentaire fw de 0:10:1000
-C pour graupel avec T=-10:10
+C   History: 2012 C. Augros, from mode_tmat.f90 of Meso-NH (O. Caumont)
+C   and ampld.Hassan.lp_V2.f (H. Al Sakka); 2016 M. Borderies (constants
+C   file); 2018 T. Le Bastard (melting species, permittivity of wet
+C   graupel, bright band); 2019-2022 C. Augros (references, Rayleigh
+C   variables); 2025-2026 C. David and C. Augros (canting by averaging
+C   over the orientations, T-matrix computed once for all the elevations,
+C   wet snow and wet hail, conventional |K|^2 of the radar band, split of
+C   the main program into subroutines). See git log for the details.
+C ============================================================================
 
-C 2014/01/21 Tmat_20140121
-C Version simplifiée à partir de 
-C /home/augros/Programmes/T-Matrice/Clotilde/SensitivityTest/ampld.TestFoncDielec2.lp.f
-C pour lancement sur aneto (avec minimum de commentaires)
-C
-C 2015/11/12 Tmat_201511
-C Ajout glace primaire
-C
-C 2016/06/03 Tmatrice_201605
-C Correction bug loi m(D) Ice 
-C Attention: modifier Dmax pr la glace => idem neige
-
-C 2016/06/08 Tmatrice_201606
-C Modif M. Borderies
-C ajout fichier externe avec constantes ICE3_constant.txt avec aj,bj loi m(D)
-C ordre des coefficients: a,b,alpha,nu,X,C.                                                                   
-
-C 2016/08/29 Tmatrix_201608
-C Modif C. Augros                                                                       
-C removal of unused variables
-C new manual in english for UKMO  
-
-C 2018/01/29 Tmatrix_201608
-C Modif T. Le Bastard                                                                       
-C Introduction des espèces neige et glace fondantes (ws et wi) en plus du graupel fondant (wg)
-C Ajout des fonctions EPS_BRANDES et EPSX_MAX_GAR
-C Plafonnement du rapport d'axe de la pluie pour les diamètres supérieurs à 8 mm dans la formule
-C de Brandes et al. (2002) : DAPPMAX=8.
-
-C 2016/08/29 Tmatrix_201802
-C Modif T. Le Bastard                                                                       
-C >>> corrections de différentes erreurs: 
-C 1) On écrivait D au lieu de Dm dans le fichier des coefficients de 
-C retrodiffusion (nomfileCoef)
-C 2) Pour les rapports d'axe des espèces glacées, 
-C on fixait EPS à 1 pour les diamètres inférieurs à 0.5 au lieu
-C de faire une transition linéaire
-C 3) Remplacement de la fraction massique en eau liquide (Fw) par
-C la fraction volumique en eau liquide (Fvw) dans les
-C formules de Maxwell-Garnett et Matrosov     
-C >>> Nouvelle formulation de la bande brillante
-C cf. notice BB_LeBastard_201803.odt  :
-
-
-C 2019/11 Tmatrix_201911.f
-C Modif C. Augros
-C from T. Le Bastard's program : Tmatrix_V8.f
-C 
-C - Removal of commented parts
-C - Addition of new comments (references for equation):
-
-C Main steps:
-C -------------
-C 1. Calculation of Axis ratio EPS (thèse Tony Le Bastard 4.1.2 p 91)
-C +equivalent diameter Deq if the particule is partially melted (Fw >0), using
-C the density formulation of Jung et al (2008) + mass equality)
-C (Deq=D if Fw=0)
-C
-C 2. Calculation of dielectric constant EPSX (thèse Tony Le Bastard 4.1.3 p 92)
-C 3. CALL Tmatrix function :
-C      CALL TMD(LAM,ELEV,Tc,Deq,oscill,SIGBETA,EPSX,
-C     &  EPS,Saa,Sbb,Saaf,Sbbf)
-
-C - New file ICE3_constantV6.txt (with hail)    
-C - New parameter files TmatParamSbb02 and TmatParamSwh02 for hail
-C - and wet hail with dmax=80.25 mm (value from Gaëlle tables)
-C - New subroutine : EPS_RY11GRAUPEL (to improve readibility)
-! - Melting graupel/hail axis ratio using linear approximations of experimental results of
-! Rasmussen et al. (1984) : equation (15) of Ryzhkov et al (2011)
-! https://doi.org/10.1175/2010JAMC2363.1                                             
-! - Addition of 3 description lines in the output files with min/step/max
-! for LAM, ELEV, Tc, d
-! + name of variables
-
-! 2020/04 Tmatrix_202002.f
-! No need to specify ICE3 or LIMA (no integration over the PSD in this program)
-! new diameters step: integration over expD: 
-! expD 0.01:0.05:2.91 => D=0.01*10^expD de 0.01 à 8.12 (59 valeurs)
-
-!2020/12 Tmatrix.f
-!D=10^expD => for simplification => modification of the steps with
-!the possibility of negative expD 
-
-!2022/12 Tmatrix.f
-!add calculation QMW=SQRT(EPSW) => used to estimate K2 and radar constant + variables with Rayleigh for spheroid
-! K2F is not used anymore (K2 is computed from QMW : close to 0.93 but varies with band and temperature)
-
-!2026/12 Tmatrix.f
-!K2 of the radar constant = conventional value of the radar band (0.93 L/S/C/X, 0.925 Ku, 0.92 K, 0.88 Ka,
-!0.75 W), as the radar processing, TmatInt and operadar (operadar/radar/dielectric_factor.py)
-
-
-
-C     *********************************************************************** 
-C     ///////////////////////////////////////////////////////////////////////
-C     ***********************************************************************
-      ! Main program (that calls program TMD)
-  
+C ============================================================================
+C ======================          MAIN PROGRAM          ======================
+C ============================================================================
       PROGRAM MAIN
-      
-      !************* Declarations ***************      
-      REAL*8 LAM
-      REAL*8 ELEV,ELEVmin,ELEVmax,ELEVstep
-      REAL*8 Tc,Tcmin,Tcmax,Tcstep
-      REAL*8 D,Dm,Deq,Deqr,Deqrm,expDmin,expDmax,expDstep
-      REAL*8 radar_cnst,K2,LIGHTSPEED !K2=diel factor computed from EPSW
-      INTEGER NELEV,NTc,ND,idELEV,idTc,idD
-      REAL*8 SIGBETA,SIGBETAr,SIGBETAwg ! canting angle width
-      REAL*8 SIGBETAeff ! width used for the current particle (SIGBETA is never modified)
-      REAL*8 Fwmin, Fwstep, Fwmax,Fw,Fw_lim
-
-      REAL*8 FREQ,Tk,expD,Deqm
-      REAL*8 RHOI,RHOLW,RHOP
-      REAL*8 ARcnst,AR, ARdg, ARwg, ARr ! axis ratios
-      COMPLEX*16 EPSX,EPSXd,EPSW,EPSI,EPSA,QMW
-      REAL*8 FVW, Frim ! Frim degree of riming factor
-      CHARACTER*2 typeh
+      IMPLICIT NONE
+      ! --- parameters of the table (parameter file, see READ_PARAMETERS)
+      CHARACTER*2 typeh,band
       CHARACTER*6 canting
-      CHARACTER*2 band
-      CHARACTER*4 ARfunc
-      CHARACTER*4 DSTYfunc
       CHARACTER*7 DIEL
-      CHARACTER*1024 nomfileCoef
-      CHARACTER*1024 nomfileResu
-      CHARACTER*1024 nomfileParam  
+      CHARACTER*4 ARfunc,DSTYfunc
+      REAL*8 SIGBETA,ARcnst,Frim,LAM
+      REAL*8 ELEVmin,ELEVmax,ELEVstep,Tcmin,Tcmax,Tcstep
+      REAL*8 expDmin,expDmax,expDstep,Fwmin,Fwstep,Fwmax
+      REAL*8 aj,bj             ! mass-size relation m = aj D^bj (SI)
+      ! --- files and grid
+      CHARACTER*1024 nomfileParam,nomfileCoef,nomfileResu
       CHARACTER*32 arg
-      INTEGER idTcFirst, idTcLast, NMAXT, iRow, nRows
-      CHARACTER*400, ALLOCATABLE :: rows(:) ! output lines of one temperature
-
-      REAL*8 zhh,zvv,zdr,kdp,rhohv,sighh,sigvv,Ah,Av ! Tmatrix
-      REAL*8 zhhR,zvvR,zdrR,kdpR,rhohvR,sighhR,sigvvR ! Rayleigh spheroids
-      REAL*8 AhR,AvR 
-
+      INTEGER NTc,NELEV,NFw,ND,idTc,idELEV,idF,idD
+      INTEGER idTcFirst,idTcLast,iRow,nRows
+      CHARACTER*400, ALLOCATABLE :: rows(:) ! output lines of one Tc
+      ! --- one particle
+      REAL*8 Tc,Tk,ELEV,Fw,expD,D,Dm,Deq,Deqm,Deqr,Deqrm,Fw_lim
+      REAL*8 RHOP,AR,ARr,SIGBETAeff
+      COMPLEX*16 EPSX,EPSI
+      REAL*8 radar_cnst,K2,P
+      REAL*8 SIGBETAr
+      ! --- scattering: T-matrix and Rayleigh (suffix R)
+      INTEGER NMAXT
       REAL*8 A1,A2,A3,A4,A5,A7
       COMPLEX*16 Saa,Sbb,Saaf,Sbbf,deltaco
-      COMPLEX*16 SaaR,SbbR,deltacoR ! Rayleigh
-      COMPLEX*16 SaaRel ! Rayleigh amplitude in vertical polarisation at the elevation ELEV
-      ! canting=orient: amplitudes (backward B, forward F) parallel (P) and perpendicular (O)
-      ! to the plane (beam, symmetry axis), for angles CHI = 0, CHISTEP, ..., 90 deg between
-      ! the beam and the symmetry axis (T-matrix, and Rayleigh with suffix R)
-      INTEGER NCHI, J
+      COMPLEX*16 SaaR,SbbR,deltacoR
+      COMPLEX*16 SaaRel ! Rayleigh, vertical polarisation at ELEV
+      REAL*8 zhh,zdr,kdp,rhohv,sighh,sigvv,Ah,Av
+      REAL*8 zhhR,zdrR,kdpR,rhohvR,sighhR,sigvvR,AhR,AvR
+      ! canting=orient: amplitudes (backward B, forward F) parallel (P)
+      ! and perpendicular (O) to the plane (beam, symmetry axis), for
+      ! angles CHI = 0, CHISTEP, ..., 90 deg between the beam and the axis
+      INTEGER NCHI,J
       REAL*8 CHISTEP
       PARAMETER (CHISTEP=1D0, NCHI=90)
       COMPLEX*16 SPB(0:NCHI),SOB(0:NCHI),SPF(0:NCHI),SOF(0:NCHI)
       COMPLEX*16 SPBR(0:NCHI),SOBR(0:NCHI)
-      
-      REAL*8 aj,bj,aSnow,bSnow
-      REAL*8 P
-      CHARACTER*6 espece
-      CHARACTER*27 Hydromet_const_file ! MesoNH hydrometeor characteristics (ICE3)
-      
-      
-      !========= Constants ==================
-      LIGHTSPEED = 299792458.
-      P=DACOS(-1D0) !Pi
-      RHOLW=1000. ! liquid water density (kg/m3) => 1 g/cm3
-      RHOI=916 ! solid ice density (kg/m3) => 0.916 g/cm3
-      EPSA=(1.,0)
-      SIGBETAr=10 ! width of canting angle for rain
-                  !(to be used for wet graupel canting angle)
 
-      !==================================================== 
-      !====               Program start               =====
-      !==================================================== 
-      
-
+      P=DACOS(-1D0)
+      SIGBETAr=10 ! width of the canting angle distribution of rain
+                  ! (limit of melting particles, CANTING_RY11wetg)
       WRITE(0,*) '---------------------------------------'
-      
-      !-- Input files
-      ! Optional arguments (all optional, defaults = historical behaviour):
+
+      !=========== Arguments (all optional):
       !   1: parameter file  (default ../param/tmp_config)
-      !   2: output TmatCoefDiff file (default ../tables/<type>/TmatCoefDiff_<band><type>)
-      !   3: output TmatResu file     (default ../tables/<type>/TmatResu_<band><type>)
-      !   4,5: first and last temperature index to compute (0-based, default all).
-      !        The header is always written for the full temperature range, so the
-      !        outputs of several runs on consecutive index ranges can be concatenated
-      !        (keeping the 3 header lines of the first one only).
-      nomfileParam='../param/tmp_config' 
-      IF (COMMAND_ARGUMENT_COUNT() .GE. 1) 
+      !   2: output TmatCoefDiff file
+      !      (default ../tables/<type>/TmatCoefDiff_<band><type>)
+      !   3: output TmatResu file (default ../tables/<type>/TmatResu_...)
+      !   4,5: first and last temperature index to compute (0-based,
+      !      default all). The header is always written for the full
+      !      temperature range, so the outputs of several runs on
+      !      consecutive index ranges can be concatenated (keeping the
+      !      3 header lines of the first one only).
+      nomfileParam='../param/tmp_config'
+      IF (COMMAND_ARGUMENT_COUNT() .GE. 1)
      &   CALL GET_COMMAND_ARGUMENT(1, nomfileParam)
-      WRITE(0,*) 'Reading :',trim(nomfileParam)
-      
-      
-      !-----Reading of parameters
-      OPEN (5,FILE=trim(nomfileParam),STATUS='OLD',iostat=ios)
-      IF (ios .NE. 0) THEN
-        WRITE(0,*) 'ERROR: cannot open ',trim(nomfileParam)
-        STOP 1
-      ENDIF
-      READ (5,1)typeh
-    1 FORMAT (5X,A2)
-      READ (5,22)band
-   22 FORMAT (5X,A2)
-      READ (5,2) canting    
-    2 FORMAT (8X,A6)
-      READ (5,3) SIGBETA
-    3 FORMAT (8X,F4.1)   
-      READ (5,4) DIEL
-    4 FORMAT (5X,A7) 
-      READ (5,5) ARfunc
-    5 FORMAT (7X,A4) 
-      READ (5,6) ARcnst
-    6 FORMAT (7X,F4.2)
-      READ (5,7) DSTYfunc
-    7 FORMAT (9X,A4)
-      READ (5,8) Frim
-    8 FORMAT (5X,F5.1)  
-      READ (5,13) LAM
-   13 FORMAT (4X,F5.1)   
-      READ (5,23) ELEVmin
-   23 FORMAT (8X,F4.1)
-      READ (5,14) ELEVmax
-   14 FORMAT (8X,F4.1)  
-      READ (5,64) ELEVstep
-   64 FORMAT (9X,F4.1)      
-      READ (5,24) Tcmin
-   24 FORMAT (6X,F5.1)
-      READ (5,15) Tcmax
-   15 FORMAT (6X,F5.1)   
-      READ (5,16) Tcstep 
-   16 FORMAT (7X,F5.1)   
-      READ (5,25) expDmin
-   25 FORMAT (8X,F5.4)
-      READ (5,17) expDmax
-   17 FORMAT (8X,F5.4)
-      READ (5,18) expDstep
-   18 FORMAT (9X,F5.2)
-      READ (5,19) Fwmin
-   19 FORMAT (6X,F4.2)
-      READ (5,20) Fwstep
-   20 FORMAT (7X,F4.2)   
-      READ (5,21) Fwmax
-   21 FORMAT (6X,F4.2)
-   
-      CLOSE(5)
+      CALL READ_PARAMETERS(nomfileParam,typeh,band,canting,SIGBETA,
+     &   DIEL,ARfunc,ARcnst,DSTYfunc,Frim,LAM,ELEVmin,ELEVmax,ELEVstep,
+     &   Tcmin,Tcmax,Tcstep,expDmin,expDmax,expDstep,Fwmin,Fwstep,Fwmax)
+      CALL READ_MASS_SIZE('../param/ICE3_constants.txt',typeh,aj,bj)
 
-      !============ Verification of the parameters
-      WRITE (0,*) '   type=',typeh
-      WRITE (0,*) '   band=',band
-      WRITE (0,*) '   canting=',canting !,"ok"
-      IF (canting.NE."nocant" .AND. canting.NE."analyt" .AND.
-     &    canting.NE."orient") THEN
-        WRITE(0,*) "canting options: nocant, analyt or orient"
-        WRITE(0,*) "current ",canting
-        STOP 1
-      ENDIF
-      WRITE (0,*) '   SIGBETA=',SIGBETA !,"ok"
-      WRITE (0,*) '   DIEL=',DIEL !,"ok" options: 
-      WRITE (0,*) '   ARfunc=',ARfunc !,"ok"  options: BR02, CNST, AUds   
-      WRITE (0,*) '   ARcnst=',ARcnst !,"ok" options: -1 (if ARfunc=CNST), 0.8,0.2,0.6  
-      WRITE (0,*) '   DSTYfunc=',DSTYfunc !,"ok"  options: BR07, ARO1M, ICON1M, ZA05, LS15
-      WRITE (0,*) '   Frim=',Frim !,"ok"  used only in ZA05 and LS15
-      WRITE (0,50) LAM
-   50 FORMAT ('    LAM=',F5.1)
-      WRITE (0,51) ELEVmin, ELEVmax, ELEVstep
-   51 FORMAT ('    ELEVmin, ELEVmax, ELEVstep:',F5.1,X,F5.1,X,F4.1)
-      WRITE (0,52) Tcmin, Tcmax, Tcstep
-   52 FORMAT ('    Tcmin, Tcmax, Tcstep:',F5.1,X,F5.1,X,F5.1)
-      WRITE (0,53) expDmin, expDmax, expDstep   
-   53 FORMAT ('    expDmin, expDmax, expDstep:',F6.2,X,F6.2,X,F6.2)
-      WRITE (0,54) Fwmin, Fwmax, Fwstep   
-   54 FORMAT ('    Fwmin, Fwmax, Fwstep:',F4.2,X,F4.2,X,F4.2)
-   
-   
-      !-- Reading of hydrometeor constants file
-      Hydromet_const_file = '../param/ICE3_constants.txt'
-      WRITE(0,*) "Reading PSD constants : ",Hydromet_const_file
-      OPEN(unit=333,file = Hydromet_const_file,action="read",iostat=ios)
-      IF (ios .NE. 0) THEN
-        WRITE(0,*) 'ERROR: cannot open ',Hydromet_const_file
-        STOP 1
-      ENDIF
-      READ(333,*) ! Read the first line of the file
-      espece='  '
-      DO WHILE (espece /= typeh) 
-            READ(333,*,iostat=ios) espece,aj,bj
-            IF (ios .NE. 0) THEN
-              WRITE(0,*) 'ERROR: type ',typeh,' not found in ',
-     &                   Hydromet_const_file
-              STOP 1
-            ENDIF
-      ENDDO
-      WRITE (0,*) '   espece=',espece
-      WRITE (0,*) '   aj=',aj
-      WRITE (0,*) '   bj=',bj
-      close(333)
-
-
-      !-- Output files
-      WRITE(0,*) 'Output files :'
-      nomfileResu='../tables/'//typeh//'/TmatResu_'//trim(band)
-     & //typeh
-      nomfileCoef='../tables/'//typeh//'/TmatCoefDiff_'//trim(band)
-     & //typeh
-      IF (COMMAND_ARGUMENT_COUNT() .GE. 2) 
-     &   CALL GET_COMMAND_ARGUMENT(2, nomfileCoef)
-      IF (COMMAND_ARGUMENT_COUNT() .GE. 3) 
-     &   CALL GET_COMMAND_ARGUMENT(3, nomfileResu)
-
-
-      WRITE(0,*) '   ',trim(nomfileCoef)
-      WRITE(0,*) '   ',trim(nomfileResu)
-
-      OPEN (4,FILE=trim(nomfileResu)) 
-      OPEN (7,FILE=trim(nomfileCoef)) 
-
-      !============================================================
-      ! Writing of the description part of the scattering coef
-      ! and dual polarization variables files
-      ! The 3 first lines describe the content of the file
-      
-      ! Scattering coefficients file: min/step/max
-      WRITE (7,1000)
- 1000 FORMAT ('canting  SIGBETA  DIEL  ARfunc  ARcnst  DSTYfunc  LAM  '
-     & 'Frim  ELEVmin  ELEVstep  ELEVmax  Tcmin  Tcstep  Tcmax  '
-     & 'expDmin  expDstep  expDmax  Fwmin  Fwstep  Fwmax')   
-      WRITE (7,1001) canting,SIGBETA,DIEL,ARfunc,ARcnst,DSTYfunc,LAM,
-     & Frim,ELEVmin,ELEVstep,ELEVmax,Tcmin,Tcstep,Tcmax,
-     & expDmin,expDstep,expDmax,Fwmin,Fwstep,Fwmax
- 1001 FORMAT (A6,2X,F4.1,2X,A7,2X,A4,2X,F4.2,2X,A4,2X,F6.2,2X,
-     &        F5.1,2X,F6.2,2X,F6.2,2X,F6.2,2X,F6.2,2X,F6.2,2X,
-     &        F6.2,2X,F6.2,2X,F6.4,2X,F6.2,2X,F6.2,2X,F6.2,2X,F6.2)
-          
-      WRITE (7,5003)
- 5003 FORMAT ('Tc  ELEV  Fw  D  Dm  Deq  Deqm  Deqr  Deqrm  '
-     &  'sighh sigvv REdeltaco IMdeltaco zhh zdr kdp rhohv Ah Av '
-     &  'sighhR sigvvR REdeltacoR IMdeltacoR zhhR zdrR kdpR rhohvR '
-     &  'AhR AvR')
-     
-      ! Resu file (diel, density, axis ratio, sigbeta)
-      WRITE(4,*) 'D,Deq,Fw,Fw_lim,RHOP,EPSX,RHOI,EPSI,AR,SIGBETA'        
-     
-      !==============================================================
-      
       NTc=nint((Tcmax-Tcmin)/Tcstep)+1
       NELEV=nint((ELEVmax-ELEVmin)/ELEVstep)+1
+      NFw=nint((Fwmax-Fwmin)/Fwstep)+1
+      ND=nint((expDmax-expDmin)/expDstep)+1
       IF (canting.EQ."analyt" .AND. SIGBETA.GT.0 .AND.
      &    ELEVmax.GT.10.01) THEN
         WRITE(0,*) "WARNING: canting=analyt (angular moments of ",
      &   "Ryzhkov et al. 2011, eq. 20) is only valid at low ",
      &   "elevation; ELEVmax=",ELEVmax,". Use canting=orient."
       ENDIF
-      NFw=nint((Fwmax-Fwmin)/Fwstep)+1
-      ND=nint((expDmax-expDmin)/expDstep)+1
-
-      ! Range of temperatures computed by this run (arguments 4 and 5)
       idTcFirst=0
       idTcLast=NTc-1
       IF (COMMAND_ARGUMENT_COUNT() .GE. 5) THEN
@@ -677,235 +196,451 @@ C     ***********************************************************************
         WRITE(0,*) '   temperature indexes:',idTcFirst,' to ',idTcLast
       ENDIF
 
-      ! The T-matrix of a particle does not depend on the elevation: it is
-      ! computed once per (Tc, Fw, D) and only the amplitudes (AMPL) are
-      ! computed for each elevation. Lines are kept in memory for one
-      ! temperature and written in the usual order Tc > ELEV > Fw > D.
+      !=========== Output files and their header
+      nomfileCoef='../tables/'//typeh//'/TmatCoefDiff_'//trim(band)
+     & //typeh
+      nomfileResu='../tables/'//typeh//'/TmatResu_'//trim(band)//typeh
+      IF (COMMAND_ARGUMENT_COUNT() .GE. 2)
+     &   CALL GET_COMMAND_ARGUMENT(2, nomfileCoef)
+      IF (COMMAND_ARGUMENT_COUNT() .GE. 3)
+     &   CALL GET_COMMAND_ARGUMENT(3, nomfileResu)
+      WRITE(0,*) 'Output files :'
+      WRITE(0,*) '   ',trim(nomfileCoef)
+      WRITE(0,*) '   ',trim(nomfileResu)
+      OPEN (4,FILE=trim(nomfileResu))
+      OPEN (7,FILE=trim(nomfileCoef))
+      ! TmatCoefDiff: 3 lines (parameters, their values, column names)
+      WRITE (7,1000)
+ 1000 FORMAT ('canting  SIGBETA  DIEL  ARfunc  ARcnst  DSTYfunc  LAM  '
+     & 'Frim  ELEVmin  ELEVstep  ELEVmax  Tcmin  Tcstep  Tcmax  '
+     & 'expDmin  expDstep  expDmax  Fwmin  Fwstep  Fwmax')
+      WRITE (7,1001) canting,SIGBETA,DIEL,ARfunc,ARcnst,DSTYfunc,LAM,
+     & Frim,ELEVmin,ELEVstep,ELEVmax,Tcmin,Tcstep,Tcmax,
+     & expDmin,expDstep,expDmax,Fwmin,Fwstep,Fwmax
+ 1001 FORMAT (A6,2X,F4.1,2X,A7,2X,A4,2X,F4.2,2X,A4,2X,F6.2,2X,
+     &        F5.1,2X,F6.2,2X,F6.2,2X,F6.2,2X,F6.2,2X,F6.2,2X,
+     &        F6.2,2X,F6.2,2X,F6.4,2X,F6.2,2X,F6.2,2X,F6.2,2X,F6.2)
+      WRITE (7,1002)
+ 1002 FORMAT ('Tc  ELEV  Fw  D  Dm  Deq  Deqm  Deqr  Deqrm  '
+     &  'sighh sigvv REdeltaco IMdeltaco zhh zdr kdp rhohv Ah Av '
+     &  'sighhR sigvvR REdeltacoR IMdeltacoR zhhR zdrR kdpR rhohvR '
+     &  'AhR AvR')
+      ! TmatResu: properties of each particle (diagnostics)
+      WRITE(4,*) 'D,Deq,Fw,Fw_lim,RHOP,EPSX,RHOI,EPSI,AR,SIGBETA'
+
+      CALL RADAR_CONSTANT(LAM,K2,radar_cnst)
+
+      !=========== Loops: Tc > Fw > D, then ELEV for each particle
+      ! The T-matrix of a particle does not depend on the elevation: it
+      ! is computed once per (Tc, Fw, D) and only the amplitudes (TMD_AMPL)
+      ! are computed for each elevation. The lines of one temperature are
+      ! kept in memory and written in the order Tc > ELEV > Fw > D.
       nRows=NELEV*NFw*ND
       ALLOCATE(rows(nRows))
+      DO idTc=idTcFirst,idTcLast
+        Tc=Tcmin+idTc*Tcstep
+        Tk=Tc+273.15
+        DO idF=0,NFw-1
+          Fw=Fwmin+idF*Fwstep
+          DO idD=0,ND-1
+            expD=expDmin+idD*expDstep
+            D=10**(expD)
 
-      DO idTc=idTcFirst,idTcLast !========= Loop over temperature (°C)
-        Tc=Tcmin+idTc*Tcstep  
-        Tk=Tc+273.15 !T (°K)
-        
-          DO idF=0,NFw-1 !========= Loop over liquid water fraction
-            Fw=Fwmin+idF*Fwstep
+            ! ---- particle: shape, density, permittivity, canting
+            CALL PARTICLE_SHAPE(typeh,ARfunc,ARcnst,DSTYfunc,Frim,aj,
+     &           bj,D,Fw,AR,ARr,Dm,Deq,Deqr,RHOP,Fw_lim)
+            Deqrm=Deqr*(ARr**(-1.0/3.)) ! max diameter, melted drop
+            Deqm=Deq*(AR**(-1.0/3.))    ! max diameter of the particle
+            CALL PERMITTIVITY(DIEL,LAM,Tk,RHOP,D,Deq,Fw,EPSI,EPSX)
+            ! SIGBETA (dry particle) is never modified
+            SIGBETAeff=SIGBETA
+            IF (Fw .GT. 0)
+     &        CALL CANTING_RY11wetg(Fw,SIGBETA,SIGBETAr,SIGBETAeff)
+            WRITE(4,*) D,Deq,Fw,Fw_lim,RHOP,EPSX,916D0,EPSI,AR,
+     &                 SIGBETAeff
 
-            DO idD=0,ND-1 !========= Loop over diameters(mm) 
-              expD=expDmin+idD*expDstep
-              D=10**(expD)
+            ! ---- T-matrix (independent of the elevation) and Rayleigh
+            !      amplitudes along the symmetry axis (a) and perpendicular
+            !      to it (b), for a beam perpendicular to the axis
+            CALL TMD_TMAT(LAM,Deq,AR,EPSX,NMAXT)
+            CALL COMPUTE_SCATTERING_RAYLEIGH(LAM,Deq,AR,EPSX,SaaR,SbbR)
+            IF (canting .EQ. "analyt")
+     &        CALL ANGULAR_MOMENTS_ANALYTICAL(SIGBETAeff,P,A1,A2,A3,A4,
+     &                                        A5,A7)
+            IF (canting .EQ. "orient") THEN
+              CALL AMPL_VS_CHI(LAM,NMAXT,NCHI,CHISTEP,SPB,SOB,SPF,SOF)
+              ! Rayleigh: the polarisation in the plane (beam, axis) sees
+              ! the axis with a weight sin^2(CHI); backward = forward
+              DO J=0,NCHI
+                SPBR(J)=SbbR+(SaaR-SbbR)*DSIN(J*CHISTEP*P/180D0)**2
+                SOBR(J)=SbbR
+              ENDDO
+            ENDIF
 
-      ! Indentation is removed to avoid too long lines (fortran 77)
-      
-C ============================================================================      
-C  Axis ratio for Tmatrix AR, max diameter Dm, particule density RHOP, partially melted eq diameter Deq
+            DO idELEV=0,NELEV-1
+              ELEV=ELEVmin+idELEV*ELEVstep
+              ! T-matrix amplitudes (symmetry axis vertical); Rayleigh in
+              ! vertical polarisation: axis seen with a weight cos^2(ELEV)
+              CALL TMD_AMPL(LAM,ELEV,NMAXT,Saa,Sbb,Saaf,Sbbf)
+              SaaRel=SbbR+(SaaR-SbbR)*DCOS(ELEV*P/180D0)**2
+              IF (canting .EQ. "analyt") THEN
+                ! angular moments of Ryzhkov et al. 2011, eq. 20 (valid at
+                ! low elevation only)
+                CALL COMPUTE_VARPOL_CANTING(LAM,radar_cnst,Saa,Sbb,Saaf,
+     &               Sbbf,A1,A2,A3,A4,A5,A7,
+     &               sighh,sigvv,deltaco,zhh,zdr,kdp,rhohv,Ah,Av)
+                CALL COMPUTE_VARPOL_CANTING(LAM,radar_cnst,SaaRel,SbbR,
+     &               SaaRel,SbbR,A1,A2,A3,A4,A5,A7,
+     &               sighhR,sigvvR,deltacoR,zhhR,zdrR,kdpR,rhohvR,AhR,
+     &               AvR)
+              ELSE IF (canting .EQ. "orient") THEN
+                ! average over the orientations (valid at any elevation)
+                CALL COMPUTE_VARPOL_ORIENT(LAM,radar_cnst,ELEV,
+     &               SIGBETAeff,NCHI,CHISTEP,SPB,SOB,SPF,SOF,
+     &               sighh,sigvv,deltaco,zhh,zdr,kdp,rhohv,Ah,Av)
+                CALL COMPUTE_VARPOL_ORIENT(LAM,radar_cnst,ELEV,
+     &               SIGBETAeff,NCHI,CHISTEP,SPBR,SOBR,SPBR,SOBR,
+     &               sighhR,sigvvR,deltacoR,zhhR,zdrR,kdpR,rhohvR,AhR,
+     &               AvR)
+              ELSE ! nocant
+                CALL COMPUTE_VARPOL(LAM,radar_cnst,Saa,Sbb,Saaf,Sbbf,
+     &               sighh,sigvv,deltaco,zhh,zdr,kdp,rhohv,Ah,Av)
+                CALL COMPUTE_VARPOL(LAM,radar_cnst,SaaRel,SbbR,SaaRel,
+     &               SbbR,sighhR,sigvvR,deltacoR,
+     &               zhhR,zdrR,kdpR,rhohvR,AhR,AvR)
+              ENDIF
+              iRow=idELEV*NFw*ND+idF*ND+idD+1
+              WRITE (rows(iRow),1003) Tc,ELEV,Fw,D,Dm,Deq,Deqm,Deqr,
+     &         Deqrm,sighh,sigvv,REAL(deltaco),AIMAG(deltaco),zhh,zdr,
+     &         kdp,rhohv,Ah,Av,sighhR,sigvvR,REAL(deltacoR),
+     &         AIMAG(deltacoR),zhhR,zdrR,kdpR,rhohvR,AhR,AvR
+ 1003         FORMAT (F5.1,2X,F4.1,2X,F4.2,6(2X,E10.4),20(2X,E12.5))
+            ENDDO ! ELEV
+          ENDDO ! D
+        ENDDO ! Fw
+        DO iRow=1,nRows
+          WRITE (7,'(A)') trim(rows(iRow))
+        ENDDO
+        FLUSH(7)
+      ENDDO ! Tc
+
+      DEALLOCATE(rows)
+      CLOSE(7)
+      CLOSE(4)
+      WRITE(0,*) 'SAVED !'
+      WRITE(0,*) '---------------------------------------'
+      END
+
+
 C ============================================================================
-! INPUT: ARfunc, ARcnst, D, Fw, aj, bj, RHOLW, RHOI
-! OUTPUT: AR, Dm, RHOP, Deqr
+C ===============     PARAMETERS AND PARTICLE PROPERTIES     =================
+C ============================================================================
 
-! ARfunc options: BR02, CNST, RYdg, RYwg, RYws
-! AR=f(ARfunc,ARcnst,D) axis ratio
-! Dm=f(D,AR) max diameter
-! RHOP=f(aj,bj,D,Dm) density of dry snow, graupel, or hail (or RHOLW)
-! Deq partially melted diameter (if wet specie, otherwise Deq=D equivalent sphere diameter)
-! Deqr=f(D,RHOP,RHOLW) equivalent raindrop diameter
+C     =============================================================
+      SUBROUTINE READ_PARAMETERS(nomfileParam,typeh,band,canting,
+     &   SIGBETA,DIEL,ARfunc,ARcnst,DSTYfunc,Frim,LAM,ELEVmin,ELEVmax,
+     &   ELEVstep,Tcmin,Tcmax,Tcstep,expDmin,expDmax,expDstep,Fwmin,
+     &   Fwstep,Fwmax)
+C     =============================================================
+      ! Reads the parameter file (fixed layout "key:value", one per line,
+      ! in this order; see the files TmatParam_* in tables_generator/param
+      ! and the wiki page Generation-of-the-lookup-tables) and checks the
+      ! options. LAM in mm, ELEV in deg, Tc in degC, D = 10**expD in mm.
+      IMPLICIT NONE
+      CHARACTER*(*) nomfileParam
+      CHARACTER*2 typeh,band
+      CHARACTER*6 canting
+      CHARACTER*7 DIEL
+      CHARACTER*4 ARfunc,DSTYfunc
+      REAL*8 SIGBETA,ARcnst,Frim,LAM
+      REAL*8 ELEVmin,ELEVmax,ELEVstep,Tcmin,Tcmax,Tcstep
+      REAL*8 expDmin,expDmax,expDstep,Fwmin,Fwstep,Fwmax
+      INTEGER ios
 
-!@todo: 
-!   * add axis ratio function for pristine ice species: dendrites...
-!   * estimation of riming factor (from snow content + cloud water content ?)
-!   * implement new density functions for snow (Brandes 2007 ?)
+      WRITE(0,*) 'Reading :',trim(nomfileParam)
+      OPEN (5,FILE=trim(nomfileParam),STATUS='OLD',iostat=ios)
+      IF (ios .NE. 0) THEN
+        WRITE(0,*) 'ERROR: cannot open ',trim(nomfileParam)
+        STOP 1
+      ENDIF
+      READ (5,'(5X,A2)') typeh
+      READ (5,'(5X,A2)') band
+      READ (5,'(8X,A6)') canting
+      READ (5,'(8X,F4.1)') SIGBETA
+      READ (5,'(5X,A7)') DIEL
+      READ (5,'(7X,A4)') ARfunc
+      READ (5,'(7X,F4.2)') ARcnst
+      READ (5,'(9X,A4)') DSTYfunc
+      READ (5,'(5X,F5.1)') Frim
+      READ (5,'(4X,F5.1)') LAM
+      READ (5,'(8X,F4.1)') ELEVmin
+      READ (5,'(8X,F4.1)') ELEVmax
+      READ (5,'(9X,F4.1)') ELEVstep
+      READ (5,'(6X,F5.1)') Tcmin
+      READ (5,'(6X,F5.1)') Tcmax
+      READ (5,'(7X,F5.1)') Tcstep
+      READ (5,'(8X,F5.4)') expDmin
+      READ (5,'(8X,F5.4)') expDmax
+      READ (5,'(9X,F5.2)') expDstep
+      READ (5,'(6X,F4.2)') Fwmin
+      READ (5,'(7X,F4.2)') Fwstep
+      READ (5,'(6X,F4.2)') Fwmax
+      CLOSE(5)
 
-      ! ===== SPECIAL CASE : wet graupel / hail (RYwg), wet snow (RYws) ===== !
-      ! Axis ratio wet graupel hail Ryzhkov 2011, 2019 4.33 p85
-      ! Wet snow (Ryzhkov et al. 2011): dry snow with the constant axis ratio ARcnst (as the CNST dry snow
-      ! tables) and the density of the m-D relation of snow; the melted water does not soak the snowflake:
-      ! volume (1-Fw) m / RHOP + Fw m / RHOLW (eq 10 of Ryzhkov et al. 2011), axis ratio changing linearly
-      ! with Fw from ARcnst to the axis ratio of the equivalent raindrop (eq 14, AR_WETSNOW), permittivity
-      ! of DIEL RY11ws (eq 4-10)
+      WRITE (0,*) '   type=',typeh
+      WRITE (0,*) '   band=',band
+      WRITE (0,*) '   canting=',canting   ! nocant, analyt, orient
+      WRITE (0,*) '   SIGBETA=',SIGBETA
+      WRITE (0,*) '   DIEL=',DIEL     ! see PERMITTIVITY
+      WRITE (0,*) '   ARfunc=',ARfunc ! see PARTICLE_SHAPE
+      WRITE (0,*) '   ARcnst=',ARcnst
+      WRITE (0,*) '   DSTYfunc=',DSTYfunc ! snow: see PARTICLE_SHAPE
+      WRITE (0,*) '   Frim=',Frim     ! used only by ZA05, LS15, MO17
+      WRITE (0,'(A,F5.1)') '    LAM=',LAM
+      WRITE (0,'(A,F5.1,X,F5.1,X,F4.1)')
+     &   '    ELEVmin, ELEVmax, ELEVstep:',ELEVmin,ELEVmax,ELEVstep
+      WRITE (0,'(A,F5.1,X,F5.1,X,F5.1)')
+     &   '    Tcmin, Tcmax, Tcstep:',Tcmin,Tcmax,Tcstep
+      WRITE (0,'(A,F6.2,X,F6.2,X,F6.2)')
+     &   '    expDmin, expDmax, expDstep:',expDmin,expDmax,expDstep
+      WRITE (0,'(A,F4.2,X,F4.2,X,F4.2)')
+     &   '    Fwmin, Fwmax, Fwstep:',Fwmin,Fwmax,Fwstep
+
+      IF (canting.NE."nocant" .AND. canting.NE."analyt" .AND.
+     &    canting.NE."orient") THEN
+        WRITE(0,*) "canting options: nocant, analyt or orient"
+        WRITE(0,*) "current ",canting
+        STOP 1
+      ENDIF
+      IF (ARfunc.NE."BR02" .AND. ARfunc.NE."CNST" .AND.
+     &    ARfunc.NE."AUds" .AND. ARfunc.NE."RYdg" .AND.
+     &    ARfunc.NE."RYwg" .AND. ARfunc.NE."RYws") THEN
+        WRITE(0,*) "ARfunc options: BR02, CNST, AUds, RYdg, RYwg, RYws"
+        WRITE(0,*) "current ",ARfunc
+        STOP 1
+      ENDIF
+      IF (DIEL.NE."Liebe91" .AND. DIEL.NE."RY19dry" .AND.
+     &    DIEL.NE."LBwetgr" .AND. DIEL.NE."RY11ws" .AND.
+     &    DIEL.NE."MGwMA08") THEN
+        WRITE(0,*) "DIEL options: Liebe91, RY19dry, LBwetgr, RY11ws,",
+     &             " MGwMA08"
+        WRITE(0,*) "current ",DIEL
+        STOP 1
+      ENDIF
+      IF (DSTYfunc.NE."RHOX" .AND. DSTYfunc.NE."ICON" .AND.
+     &    DSTYfunc.NE."ZA05" .AND. DSTYfunc.NE."LS15" .AND.
+     &    DSTYfunc.NE."MO17") THEN
+        WRITE(0,*) "DSTYfunc options: RHOX, ICON, ZA05, LS15, MO17"
+        WRITE(0,*) "current ",DSTYfunc
+        STOP 1
+      ENDIF
+      RETURN
+      END
+C     ========= END READ_PARAMETERS
+
+C     =============================================================
+      SUBROUTINE READ_MASS_SIZE(constfile,typeh,aj,bj)
+C     =============================================================
+      ! Mass-size relation m = aj D^bj (kg, m) of the type typeh in the
+      ! constants file (first line: column names; the same a, b in all the
+      ! schemes, checked by the tests). Also gives the density of the snow,
+      ! graupel and hail with DSTYfunc RHOX.
+      IMPLICIT NONE
+      CHARACTER*(*) constfile
+      CHARACTER*2 typeh
+      REAL*8 aj,bj
+      CHARACTER*6 espece
+      INTEGER ios
+
+      WRITE(0,*) "Reading PSD constants : ",constfile
+      OPEN(unit=333,file=constfile,action="read",iostat=ios)
+      IF (ios .NE. 0) THEN
+        WRITE(0,*) 'ERROR: cannot open ',constfile
+        STOP 1
+      ENDIF
+      READ(333,*)
+      espece='  '
+      DO WHILE (espece /= typeh)
+        READ(333,*,iostat=ios) espece,aj,bj
+        IF (ios .NE. 0) THEN
+          WRITE(0,*) 'ERROR: type ',typeh,' not found in ',constfile
+          STOP 1
+        ENDIF
+      ENDDO
+      WRITE (0,*) '   espece=',espece
+      WRITE (0,*) '   aj=',aj
+      WRITE (0,*) '   bj=',bj
+      CLOSE(333)
+      RETURN
+      END
+C     ========= END READ_MASS_SIZE
+
+C     =============================================================
+      SUBROUTINE PARTICLE_SHAPE(typeh,ARfunc,ARcnst,DSTYfunc,Frim,aj,bj,
+     &   D,Fw,AR,ARr,Dm,Deq,Deqr,RHOP,Fw_lim)
+C     =============================================================
+      ! Axis ratio, diameters and density of a particle of equivolume
+      ! diameter D (mm, dry particle) and liquid water fraction Fw (PhD of
+      ! T. Le Bastard, 4.1.2):
+      ! out: AR    axis ratio (horizontal / vertical) of the particle
+      !      ARr   axis ratio of the equivalent raindrop (melted particle)
+      !      Dm    maximum diameter of the dry particle (mm)
+      !      Deq   equivolume diameter of the partially melted particle (mm)
+      !      Deqr  equivolume diameter of the melted particle (mm)
+      !      RHOP  density of the dry particle (kg m-3)
+      !      Fw_lim (RYwg, RYws) water fraction above which the water forms
+      !            a shell (all the cavities are filled); 0 otherwise
+      ! ARfunc: BR02 (rain, Brandes et al. 2002), CNST (constant ARcnst),
+      !   AUds (dry snow, Augros 2016), RYdg (dry graupel and hail,
+      !   Ryzhkov et al. 2011), RYwg (wet graupel and hail, Ryzhkov et al.
+      !   2011), RYws (wet snow, Ryzhkov et al. 2011)
+      ! DSTYfunc (snow only): RHOX (m-D relation aj, bj of the scheme),
+      !   ICON (ICON-D2 1-moment), ZA05, LS15, MO17 (rimed snow, degree of
+      !   riming Frim)
+      IMPLICIT NONE
+      CHARACTER*2 typeh
+      CHARACTER*4 ARfunc,DSTYfunc
+      REAL*8 ARcnst,Frim,aj,bj,D,Fw
+      REAL*8 AR,ARr,Dm,Deq,Deqr,RHOP,Fw_lim
+      REAL*8 P,RHOI,RHOLW,ARdg,aSnow
+      P=DACOS(-1D0)
+      RHOLW=1000. ! liquid water density (kg m-3)
+      RHOI=916    ! solid ice density (kg m-3)
+      Fw_lim=0
+
       IF ((ARfunc .EQ. "RYwg") .OR. (ARfunc .EQ. "RYws")) THEN
+        ! ===== Wet graupel / hail (RYwg), wet snow (RYws)
+        ! Axis ratio of wet graupel and hail: Ryzhkov et al. 2011,
+        ! Ryzhkov and Zrnic 2019 4.33 p 85. Wet snow (Ryzhkov et al. 2011):
+        ! dry snow with the constant axis ratio ARcnst (as the CNST dry snow
+        ! tables) and the density of the m-D relation of snow; the melted
+        ! water does not soak the snowflake: volume (1-Fw) m / RHOP
+        ! + Fw m / RHOLW (eq 10), axis ratio changing linearly with Fw from
+        ! ARcnst to the axis ratio of the equivalent raindrop (eq 14,
+        ! AR_WETSNOW), permittivity of DIEL RY11ws (eq 4-10)
         IF (ARfunc .EQ. "RYws") THEN
           ARdg=ARcnst
         ELSE
           CALL AR_RY11dryg(D,ARcnst,ARdg)
         ENDIF
-        AR=ARdg             ! AR initial (dry graupel or snow) 
-        Dm=D*(AR**(-1.0/3.))   ! Dm        
-        CALL QRHOX(aj,bj,D,Dm,P,RHOP)  ! RHOP
-        RHOP=MIN(RHOP,RHOI) ! m(D) law can give rho > solid ice for small D
-
-        ! Max mass water fraction before a shell is forming (all cavities are filled)          
-        Fw_lim=(1/RHOI-1/RHOP)/(1/RHOI-1/RHOP-1/RHOLW) ! eq 19 doc ou 4.4 PhD Le Bastard
+        AR=ARdg
+        Dm=D*(AR**(-1.0/3.))
+        CALL QRHOX(aj,bj,D,Dm,P,RHOP)
+        RHOP=MIN(RHOP,RHOI) ! m(D) can give rho > solid ice for small D
+        ! eq 19 doc or 4.4 PhD of T. Le Bastard
+        Fw_lim=(1/RHOI-1/RHOP)/(1/RHOI-1/RHOP-1/RHOLW)
         IF (ARfunc .EQ. "RYws") THEN
           Deq=(((1-Fw)+Fw*RHOP/RHOLW)**(1.0/3.))*D ! eq 10 Ryzhkov 2011
         ELSE IF (Fw .LT. Fw_lim) THEN
-          Deq=((1-Fw)**(1.0/3.))*D ! eq 16 doc => Deq
+          Deq=((1-Fw)**(1.0/3.))*D                 ! eq 16 doc
         ELSE
-          Deq=((RHOP*((1-Fw)/RHOI+Fw/RHOLW))**(1.0/3))*D ! eq 21 doc => Deq
+          Deq=((RHOP*((1-Fw)/RHOI+Fw/RHOLW))**(1.0/3))*D ! eq 21 doc
         ENDIF
-
-        Deqr=D*(RHOP/RHOLW)**(1.0/3.)   ! Deqr
-        
-        ! Axis ratio of equivalent raindrop diameter
+        Deqr=D*(RHOP/RHOLW)**(1.0/3.)
         CALL AR_BRANDES(Deqr,ARr)
-
         IF ((Fw .GT. 0) .AND. (ARfunc .EQ. "RYws")) THEN
-          CALL AR_WETSNOW(Fw,ARdg,ARr,ARwg)
-          AR=ARwg ! AR
+          CALL AR_WETSNOW(Fw,ARdg,ARr,AR)
         ELSE IF (Fw .GT. 0) THEN
-          CALL AR_RY11wetg(Fw,ARdg,ARr,ARwg)
-          AR=ARwg ! AR
+          CALL AR_RY11wetg(Fw,ARdg,ARr,AR)
         ENDIF
-      
-      ! ===== OTHER CASES ===== !  
+        RETURN
+      ENDIF
+
+      ! ===== Dry particles and rain: axis ratio
+      IF (ARfunc .EQ. "BR02") THEN
+        CALL AR_BRANDES(D,AR)
+      ELSE IF (ARfunc .EQ. "CNST") THEN
+        AR=ARcnst
+      ELSE IF (ARfunc .EQ. "AUds") THEN
+        CALL AR_AU16drys(D,ARcnst,AR)
+      ELSE IF (ARfunc .EQ. "RYdg") THEN
+        CALL AR_RY11dryg(D,ARcnst,AR)
+      ENDIF
+      Dm=D*(AR**(-1.0/3.))
+      Deq=D
+
+      ! ===== Density
+      IF (typeh .EQ. "rr") THEN
+        RHOP=RHOLW
+        Deqr=D
+        ARr=AR
+        RETURN
+      ENDIF
+      IF (typeh .EQ. "ss" .AND. DSTYfunc .EQ. "ZA05") THEN
+        CALL ZA05RHOX(D,Frim,RHOP)    ! Zawadzki et al. 2005
+      ELSE IF (typeh .EQ. "ss" .AND. DSTYfunc .EQ. "LS15") THEN
+        CALL LS15RHOX(D,Frim,RHOP)    ! Leinonen and Szyrmer 2015
+      ELSE IF (typeh .EQ. "ss" .AND. DSTYfunc .EQ. "MO17") THEN
+        CALL MO17RHOX(D,Frim,P,RHOP)  ! Moisseev et al. 2017
+      ELSE IF (typeh .EQ. "ss" .AND. DSTYfunc .EQ. "ICON") THEN
+        aSnow=0.038
+        CALL QRHOX(aSnow,2D0,D,Dm,P,RHOP) ! m-D of ICON-D2 1-moment
       ELSE
-        ! ----- Axis ratio ----- !
-        ! ----- BR02 (rain only) : Brandes et al. 2002 (horizontal axis divided by vertical axis)
-        IF (ARfunc .EQ. "BR02") THEN
-          CALL AR_BRANDES(D,AR) ! AR
-          Dm=D*(AR**(-1.0/3.))  ! Dm
-          Deq=D                 ! Deq
-        ! ----- CNST : snow 0.6 ? graupel 0.8 ? pristine ice 0.2 ?
-        ELSE IF (ARfunc .EQ. "CNST") THEN      
-          Dm=D*(ARcnst**(-1.0/3.)) ! Dm
-          Deq=D                    ! Deq 
-          AR=ARcnst                ! AR
-        ! ----- AUds (dry snow only) : Augros 2016
-        ELSE IF (ARfunc .EQ. "AUds") THEN
-          CALL AR_AU16drys(D,ARcnst,AR) ! AR        
-          Dm=D*(AR**(-1.0/3))           ! Dm
-          Deq=D                         ! Deq = D if Fw=0 (no melting)
-        ! ----- RYdg (dry graupel/hail) : Ryzhkov 2011, 2019 4.31 p83 (linear increase towards 1 for diameters < 10 mm)
-        ELSE IF (ARfunc .EQ. "RYdg") THEN
-          CALL AR_RY11dryg(D,ARcnst,AR) ! AR          
-          Dm=D*(AR**(-1.0/3))           ! Dm
-          Deq=D                         ! Deq
-        ENDIF
-        
-        ! ----- Particle density ----- !
-        ! ----- Special case : particle is rain
-        IF (typeh .EQ. "rr") THEN
-          RHOP=RHOLW
-          Deqr=D ! Deqr
-          ARr=AR ! ARr
-        ! ----- Special case : particle is snow
-        ELSE IF (typeh .EQ. "ss") THEN  
-          ! ----- density Brandes et al. 2007
-          IF (DSTYfunc .EQ. "BR07") THEN 
-            CALL BR07RHOX(D,RHOP)
-          ! ----- density Zawadzki et al. 2005
-          ELSE IF (DSTYfunc .EQ. "ZA05") THEN
-            CALL ZA05RHOX(D,Frim,RHOP)
-          ! ----- density Leinonen and Szyrmer (2015)
-          ELSE IF (DSTYfunc .EQ. "LS15") THEN
-            CALL LS15RHOX(D,Frim,RHOP)
-          ! ----- density Moisseev et al. 2017
-          ELSE IF (DSTYfunc .EQ. "MO17") THEN
-            CALL MO17RHOX(D,Frim,P,RHOP)
-          ! ----- m-D relationship ICON-D2 1M
-          ELSE IF (DSTYfunc .EQ. "ICON") THEN
-            aSnow = 0.038
-            bSnow = 2
-            Dm=D*(AR**(-1.0/3))
-            CALL ICOND2_1M_RHOX(aSnow,bSnow,D,Dm,P,RHOP)
-          ! ----- m-D relationship ICE3/LIMA
-          ELSE 
-            CALL QRHOX(aj,bj,D,Dm,P,RHOP)
-          ENDIF ! RHOP
-          RHOP=MIN(RHOP,RHOI) ! m(D) law can give rho > solid ice for small D
-          Deqr=D*(RHOP/RHOLW)**(1.0/3) ! Deqr
-          CALL AR_BRANDES(Deqr,ARr)    ! ARr
-        ! ----- Other particles : RHOP from m-D relationship ICE3/LIMA
-        ELSE
-          CALL QRHOX(aj,bj,D,Dm,P,RHOP)
-          RHOP=MIN(RHOP,RHOI) ! m(D) law can give rho > solid ice for small D
-          Deqr=D*(RHOP/RHOLW)**(1.0/3) ! Deqr
-          CALL AR_BRANDES(Deqr,ARr)    ! ARr
-        ENDIF
-      ENDIF 
-      
-      Deqrm=Deqr*(ARr**(-1.0/3.))   !- Maximum diameter of the equivalent raindrop (completely melted particle)
-      Deqm=Deq*(AR**(-1.0/3.))   !- Maximum diameter of the partially melted particle
+        CALL QRHOX(aj,bj,D,Dm,P,RHOP) ! m-D relation of the scheme
+      ENDIF
+      RHOP=MIN(RHOP,RHOI) ! m(D) can give rho > solid ice for small D
+      Deqr=D*(RHOP/RHOLW)**(1.0/3)
+      CALL AR_BRANDES(Deqr,ARr)
+      RETURN
+      END
+C     ========= END PARTICLE_SHAPE
 
-C ============================= End Axis ratio AR and Deq ===============
-      
-      
-C ========================================================================      
-C               Compute Complex Dielectric Function EPSX
-C ========================================================================
-
-! INPUT: LAM, LIGHTSPEED,DIEL
-! OUTPUT: EPSX
-
-! DIEL options: Liebe91, RY19dry, LBwetgr, MGwMA08, RY11ws
-
-      FREQ=(LIGHTSPEED*1D3)/LAM !LIGHTSPEED en mm/s
+C     =============================================================
+      SUBROUTINE PERMITTIVITY(DIEL,LAM,Tk,RHOP,D,Deq,Fw,EPSI,EPSX)
+C     =============================================================
+      ! Complex permittivity EPSX of the particle (PhD of T. Le Bastard,
+      ! 4.1.3), and of solid ice EPSI, at the wavelength LAM (mm) and the
+      ! temperature Tk (K). DIEL options:
+      !   Liebe91  liquid water (Liebe et al. 1991)
+      !   RY19dry  dry snow, graupel, hail, pristine ice: ice inclusions in
+      !            air (Maxwell Garnett, Ryzhkov and Zrnic 2019 4.39)
+      !   LBwetgr  wet graupel and hail (PhD of T. Le Bastard)
+      !   RY11ws   wet snow (Ryzhkov et al. 2011, eq 4-10)
+      !   MGwMA08  dry particle in water (Maxwell Garnett, Matrosov 2008)
+      IMPLICIT NONE
+      CHARACTER*7 DIEL
+      REAL*8 LAM,Tk,RHOP,D,Deq,Fw
+      COMPLEX*16 EPSI,EPSX
+      REAL*8 LIGHTSPEED,FREQ,P,RHOI,RHOLW,FVW
+      COMPLEX*16 EPSW,EPSA,EPSXd
+      LIGHTSPEED=299792458.
+      P=DACOS(-1D0)
+      RHOLW=1000.
+      RHOI=916
+      EPSA=(1.,0)
+      FREQ=(LIGHTSPEED*1D3)/LAM ! LIGHTSPEED in mm/s
       CALL QEPSW(Tk,FREQ,EPSW)
       CALL QEPSI(Tk,FREQ,EPSI)
-
-      
-      !======================== DIEL RAIN ================================
-      !Liquid water-------------
-      !Liebe et al., 1991 - thèse O. Caumont p 64 - mode_fscatter dans MNH
-      IF (DIEL.EQ."Liebe91") THEN        
-          EPSX=EPSW
-         !WRITE(0,*) 'Tk,FREQ,EPSX Liquid water= ',Tk,FREQ,EPSX
-
-      !======================== DIEL snow, dry graupel, pristine ice =====           
+      IF (DIEL .EQ. "Liebe91") THEN
+        EPSX=EPSW
       ELSE IF (DIEL .EQ. "RY19dry") THEN
-          CALL QEPSXdry(EPSI,EPSA,RHOP,RHOI,EPSX)
-      
-      !======================== DIEL wet graupel (wet snow, wet hail) ====
+        CALL QEPSXdry(EPSI,EPSA,RHOP,RHOI,EPSX)
       ELSE IF (DIEL .EQ. "LBwetgr") THEN
-          CALL QEPSX_WetGraupel_LB(P,RHOI,RHOP,RHOLW,D,Deq,Fw,EPSW,EPSI,
+        CALL QEPSX_WetGraupel_LB(P,RHOI,RHOP,RHOLW,D,Deq,Fw,EPSW,EPSI,
      &     EPSA,EPSX)
-      !    WRITE(0,*) 'P,RHOI,RHOP,RHOLW,D,Deq,Fw,EPSW,EPSI,EPSA,EPSX'  
-      !     WRITE(0,*) P,RHOI,RHOP,RHOLW,D,Deq,Fw,EPSW,EPSI,EPSA,EPSX
-          
       ELSE IF (DIEL .EQ. "RY11ws") THEN
-          CALL QEPSXdry(EPSI,EPSA,RHOP,RHOI,EPSXd)
-          CALL VolWaterFraction(RHOP,RHOLW,Fw,FVW)
-          CALL QEPSX_WetSnow_RY11(EPSXd,EPSW,FVW,EPSX)
-
+        CALL QEPSXdry(EPSI,EPSA,RHOP,RHOI,EPSXd)
+        CALL VolWaterFraction(RHOP,RHOLW,Fw,FVW)
+        CALL QEPSX_WetSnow_RY11(EPSXd,EPSW,FVW,EPSX)
       ELSE IF (DIEL .EQ. "MGwMA08") THEN
-          CALL QEPSXdry(EPSI,EPSA,RHOP,RHOI,EPSXd)
-          CALL VolWaterFraction(RHOP,RHOLW,Fw,FVW) ! was never computed
-          CALL QEPSX_MaxGarW_MA08(EPSXd,EPSW,EPSI,FVW,EPSX) 
+        CALL QEPSXdry(EPSI,EPSA,RHOP,RHOI,EPSXd)
+        CALL VolWaterFraction(RHOP,RHOLW,Fw,FVW)
+        CALL QEPSX_MaxGarW_MA08(EPSXd,EPSW,EPSI,FVW,EPSX)
+      ENDIF
+      RETURN
+      END
+C     ========= END PERMITTIVITY
 
-      ENDIF ! End choices for dielectric constant   
-
-
-C =================== END dielectric constant EPSX ====================
-
-C =================== SIGBETA : width of canting angle distribution =====
-        ! SIGBETA must not be overwritten: it is the dry-particle value read in the
-        ! parameter file and is reused for every diameter, Fw, elevation and temperature
-        SIGBETAeff=SIGBETA
-        IF (Fw .GT. 0) THEN
-          CALL CANTING_RY11wetg(Fw,SIGBETA,SIGBETAr,SIGBETAwg)
-          SIGBETAeff=SIGBETAwg
-        ENDIF
-C =================== END width of canting angle distribution===========
-
-      ! Saving in resu file diameters, density RHOP, diel EPSX and axis ratio AR 
-      WRITE(4,*)  D,Deq,Fw,Fw_lim,RHOP,EPSX,RHOI,EPSI,AR,SIGBETAeff
-
-C ========================================================================   
-C             COMPUTE dpol var with Rayleigh and Tmatrix 
-C ========================================================================
-
-! INPUT: 
-!       * LAM, Tk,FREQ,EPSW => radar_cnst
-!       * LAM,ELEV,Tc,Deq,canting,SIGBETA,EPSX,EPS
-! OUTPUT: 
-!       * T-matrix: sighh,sigvv,deltaco,zhh,zvv,zdr,kdp,rhohv,Ah,Av
-!       * Rayleigh: sighhR,sigvvR,deltacoR,zhhR,zvvR,zdrR,kdpR,rhohvR,AhR,AvR   
-
-  
-      !---------- Radar constant 
-      CALL QEPSW(Tk,FREQ,EPSW)
-      QMW=SQRT(EPSW) 
-      ! |K|^2 = conventional value of the radar band (as the radar processing and operadar,
-      ! operadar/radar/dielectric_factor.py), whatever the temperature (LAM in mm)
+C     =============================================================
+      SUBROUTINE RADAR_CONSTANT(LAM,K2,radar_cnst)
+C     =============================================================
+      ! Radar constant 1e12 lambda^4 / (|K|^2 pi^5) (mm4, LAM in mm) with
+      ! the conventional |K|^2 of the radar band, whatever the temperature,
+      ! as the radar processing and operadar (same values in
+      ! operadar/radar/dielectric_factor.py and tmat_integration.py)
+      IMPLICIT NONE
+      REAL*8 LAM,K2,radar_cnst,P
+      P=DACOS(-1D0)
       IF (LAM.GT.25D0) THEN
         K2=0.93D0
       ELSE IF (LAM.GT.17.5D0) THEN
@@ -917,121 +652,10 @@ C ========================================================================
       ELSE
         K2=0.75D0
       END IF
-      radar_cnst = (1D12*(LAM*1D-3)**4)/(K2*(P**5D0)) !1D12 pr Cnst en mm4 au lieu de m4
-                      
-      ! --------- T-matrix of the particle (independent of the elevation)
-      CALL TMD_TMAT(LAM,Deq,AR,EPSX,NMAXT)
-     
-      ! --------- Scattering with Rayleigh (amplitudes along the symmetry axis a and
-      !           perpendicular to it b, for a beam perpendicular to the axis)
-      CALL COMPUTE_SCATTERING_RAYLEIGH(LAM,Deq,AR,EPSX,
-     &     SaaR,SbbR)                                  
-      
-      IF (canting .EQ. "analyt") 
-     &    CALL ANGULAR_MOMENTS_ANALYTICAL(SIGBETAeff,P,A1,A2,A3,A4,
-     &                                    A5,A7)
-
-      IF (canting .EQ. "orient") THEN
-        ! Amplitudes as a function of the angle CHI between the beam and the axis
-        CALL AMPL_VS_CHI(LAM,NMAXT,NCHI,CHISTEP,SPB,SOB,SPF,SOF)
-        ! Rayleigh: the polarisation in the plane (beam, axis) sees the axis
-        ! with a weight sin^2(CHI); backward = forward
-        DO J=0,NCHI
-          SPBR(J)=SbbR+(SaaR-SbbR)*DSIN(J*CHISTEP*P/180D0)**2
-          SOBR(J)=SbbR
-        ENDDO
-      ENDIF
-
-      DO idELEV=0,NELEV-1 !========= Loop over elevation
-      ELEV=ELEVmin+idELEV*ELEVstep
-
-      ! --------- Scattering amplitudes with T-matrix for this elevation
-      !           (symmetry axis vertical)
-      CALL TMD_AMPL(LAM,ELEV,NMAXT,Saa,Sbb,Saaf,Sbbf)
-      ! --------- Rayleigh amplitude in vertical polarisation at this elevation
-      !           (the vertical polarisation sees the vertical axis with a weight cos^2(ELEV))
-      SaaRel=SbbR+(SaaR-SbbR)*DCOS(ELEV*P/180D0)**2
-
-      ! Canting is considered with analytical angular momentums
-      ! (Ryzhkov et al. 2011, eq. 20: valid at low elevation only)
-      IF (canting .EQ. "analyt") THEN
-
-          ! ---------- Dual pol var using T-matrix    
-          CALL COMPUTE_VARPOL_CANTING(LAM,radar_cnst,Saa,Sbb,Saaf,
-     &               Sbbf,A1,A2, A3, A4, A5, A7,
-     &               sighh,sigvv,deltaco,zhh,zdr,kdp,rhohv,Ah,Av)
-      
-          ! ---------- Dual pol var using Rayleigh
-          CALL COMPUTE_VARPOL_CANTING(LAM,radar_cnst,SaaRel,SbbR,
-     &               SaaRel,SbbR,A1,A2, A3, A4, A5, A7,
-     &               sighhR,sigvvR,deltacoR,
-     &               zhhR,zdrR,kdpR,rhohvR,AhR,AvR)
-
-      ! Canting by averaging over the orientations (valid at any elevation)
-      ELSE IF (canting .EQ. "orient") THEN
-          CALL COMPUTE_VARPOL_ORIENT(LAM,radar_cnst,ELEV,SIGBETAeff,
-     &               NCHI,CHISTEP,SPB,SOB,SPF,SOF,
-     &               sighh,sigvv,deltaco,zhh,zdr,kdp,rhohv,Ah,Av)
-          CALL COMPUTE_VARPOL_ORIENT(LAM,radar_cnst,ELEV,SIGBETAeff,
-     &               NCHI,CHISTEP,SPBR,SOBR,SPBR,SOBR,
-     &               sighhR,sigvvR,deltacoR,
-     &               zhhR,zdrR,kdpR,rhohvR,AhR,AvR)
-      
-      ELSE ! no canting 
-          ! ---------- Dual pol var using T-matrix    
-          CALL COMPUTE_VARPOL(LAM,radar_cnst,Saa,Sbb,Saaf,Sbbf,
-     &               sighh,sigvv,deltaco,zhh,zdr,kdp,rhohv,Ah,Av)
-            
-          ! ---------- Dual pol var using Rayleigh
-          CALL COMPUTE_VARPOL(LAM,radar_cnst,SaaRel,SbbR,SaaRel,SbbR,
-     &               sighhR,sigvvR,deltacoR,
-     &               zhhR,zdrR,kdpR,rhohvR,AhR,AvR)
-      ENDIF
-
-    
-      ! --------- Scattering coefficients, kept in memory (see above)
-      iRow=idELEV*NFw*ND+idF*ND+idD+1
-      WRITE (rows(iRow),5002) Tc,ELEV,Fw,D,Dm,Deq,Deqm,Deqr,Deqrm,sighh,
-     & sigvv,REAL(deltaco),AIMAG(deltaco),zhh,zdr,kdp,rhohv,Ah,Av,
-     & sighhR,sigvvR,REAL(deltacoR),AIMAG(deltacoR),
-     & zhhR,zdrR,kdpR,rhohvR,AhR,AvR
-      
- 5002 FORMAT (F5.1,2X,F4.1,2X,F4.2,2X,E10.4,2X,E10.4,2X,E10.4,
-     & 2X,E10.4,2X,E10.4,2X,E10.4,2X,E12.5,2X,E12.5,2X,E12.5,2X,E12.5,
-     & 2X,E12.5,2X,E12.5,2X,E12.5,2X,E12.5,2X,E12.5,2X,E12.5,2X,E12.5,
-     & 2X,E12.5,2X,E12.5,2X,E12.5,2X,E12.5,2X,E12.5,2X,
-     & E12.5,2X,E12.5,2X,E12.5,2X,E12.5)    
-     
-      !WRITE (0,*) "Tc,Deq,sighh,sighhR,zhh,zhhR,zdr,zdrR"
-      !WRITE (0,*) Tc,Deq,sighh,sighhR,zhh,zhhR,zdr,zdrR    
- 
-  
-      ENDDO !fin boucle ELEV
-      ENDDO !fin boucle Deq 
-      ENDDO!fin boucle Fw
-
-      ! --------- Writing scattering coefficients of this temperature
-      ! NB : The 3 first lines (written previously)
-      ! describe the content of the file
-      DO iRow=1,nRows
-        WRITE (7,'(A)') trim(rows(iRow))
-      ENDDO
-      FLUSH(7)
-      ENDDO !fin boucle T°  
- 
-      DEALLOCATE(rows)
-      CLOSE(7)
-      CLOSE(4)
-      
-      WRITE(0,*) 'SAVED !'
-      WRITE(0,*) '---------------------------------------'
-
-      END !end programm
-
-
-C ===================       END MAIN PROGRAMM     ============================
-C ============================================================================
-
+      radar_cnst = (1D12*(LAM*1D-3)**4)/(K2*(P**5D0))
+      RETURN
+      END
+C     ========= END RADAR_CONSTANT
 
 C ============================================================================
 C ===============            VARPOL SUBROUTINES              =================
@@ -1263,7 +887,7 @@ C     =============================================================
       zhhlin = radar_cnst * sighh !(unit :mm4 * mm2)
       zhh = 10*log10(zhhlin)             
 
-      zvvlin = radar_cnst * sigvv !(unité :mm4 * mm2)
+      zvvlin = radar_cnst * sigvv !(mm4 * mm2)
       zvv = 10*log10(zvvlin) 
                        
       zdr=zhh-zvv
@@ -1337,86 +961,6 @@ C ===============       CANTING ANGLE SUBROUTINES     ========================
 C ============================================================================
 
 C     =============================================================
-      SUBROUTINE ANGULAR_MOMENTS(CANTING_ANGLE, ELE, A1, A2, A3, A4,
-     &  A5, A7)
-C     =============================================================
-
-c     Compute the angular moments
-c     fortran77 version of compute_angular_moments in hydroscatt/scattering.py
-!  https://github.com/openradar/hydroscatt (called in scattering_snow.py in hydroscatt)
-c     Eq 16 from Ryzhkov (2011) or 3.45 Ryzhkov and Zrnic 2019
-c     (BETA here is named PSI in Ryzhkov notation ?)
-c     @TODO: to be checked (with J Figueras ?)  
-c   
-c     in: CANTING_ANGLE, ELE
-c     out: A1, A2, A3, A4, A5, A7 : angular moments
-
-c     n_part : number of particles used to compute the moments
-c     seed : seed used to activate the random generator
-c 
-
-      IMPLICIT NONE
-      INTEGER N_PART, SEED
-      REAL*8 CANTING_ANGLE, ELE, THET0
-      REAL*8 A1, A2, A3, A4, A5, A7
-      REAL*8 ALPHA(500000), BETA(500000)
-      INTEGER J
-      REAL*8 PI, DEG2RAD
-
-      PARAMETER (PI = 3.141592653589793, DEG2RAD = PI/180.0D0)
-      N_PART = 500000
-      SEED = 0
-
-      ! Compute theta0 (in radians)
-      THET0 = PI/2.0D0 - ELE * DEG2RAD
-
-      ! Initialize angular moments to zero
-      A1 = 0.0D0
-      A2 = 0.0D0
-      A3 = 0.0D0
-      A4 = 0.0D0
-      A5 = 0.0D0
-      A7 = 0.0D0
-
-      ! Generate random angles for alpha (between 0 and 360 degrees)
-      CALL RANDOM_SEED(SEED)
-      DO J = 1, N_PART
-         CALL RANDOM_NUMBER(ALPHA(J))
-         ALPHA(J) = ALPHA(J) * 360.0D0 * DEG2RAD
-      END DO
-
-      ! Generate beta based on the canting_angle (random normal distribution)
-      DO J = 1, N_PART
-         CALL RANDOM_NUMBER(BETA(J))
-         BETA(J) = BETA(J) * CANTING_ANGLE * DEG2RAD
-      END DO
-
-      ! Compute the angular moments
-      DO J = 1, N_PART
-         A1 = A1 + (COS(BETA(J))*SIN(THET0)
-     &     - SIN(BETA(J))*COS(THET0)*COS(ALPHA(J)))**2
-         A2 = A2 + (SIN(BETA(J))*SIN(BETA(J))*
-     &    SIN(ALPHA(J))*SIN(ALPHA(J)))
-         A3 = A3 + (A1**2)
-         A4 = A4 + (A2**2)
-         A5 = A5 + (A1*A2)
-         A7 = A7 + (A1 - A2)
-      END DO
-
-      ! Compute the average of the angular moments
-      A1 = A1 / N_PART
-      A2 = A2 / N_PART
-      A3 = A3 / N_PART
-      A4 = A4 / N_PART
-      A5 = A5 / N_PART
-      A7 = A7 / N_PART
-
-      RETURN
-      END SUBROUTINE ANGULAR_MOMENTS
-C     =============================================================
-
-
-C     =============================================================
       SUBROUTINE ANGULAR_MOMENTS_ANALYTICAL(SIGBETA,PI,A1,A2, A3,
      & A4, A5, A7) 
 C     =============================================================
@@ -1448,7 +992,8 @@ C     =============================================================
       A7 = 0.5*r*(1.+r)
 
       RETURN
-      END !END ANGULAR_MOMENTS
+      END
+      !END ANGULAR_MOMENTS_ANALYTICAL
       
 
       
@@ -1649,10 +1194,9 @@ C     ###################################
 C     ###################################
       SUBROUTINE QRHOX(XA,XB,D,DM,P,RHOX) 
 C     ###################################
-      ! Caclul de la masse volumique avec coef AROME
-      ! in  : xa et xb
-      !       d,dm,p
-      ! out : rhox=masse volumique
+      ! Density of a particle of mass-size relation m = xa Dm^xb (SI)
+      ! in  : xa, xb; d equivolume and dm maximum diameter (mm); p = pi
+      ! out : rhox density (kg m-3)
     
       REAL*8 XA,XB
       REAL*8 D,DM
@@ -1669,53 +1213,13 @@ C     ###################################
       !END FUNCTION QRHOX
 
 C     ###################################
-      SUBROUTINE ICOND2_1M_RHOX(XA,XB,D,DM,P,RHOX) 
-C     ###################################
-        ! Caclul de la masse volumique
-        ! in  : xa et xb
-        !       d,dm,p
-        ! out : rhox=masse volumique
-      
-        REAL*8 XA,XB
-        REAL*8 D,DM
-        REAL*8 M,V,P
-        REAL*8 RHOX
-  
-        M=XA*(DM*1D-3)**XB
-        V=P/6*(D*1D-3)**3
-  
-        RHOX=M/V !kg/m3 
-  
-        RETURN
-        END
-        !END FUNCTION QRHOX
-      
-
-C     ###################################
-      SUBROUTINE BR07RHOX(D, RHOX) 
-C     ###################################
-      ! Caclul de la masse volumique selon Brandes et al. 2007
-      ! pour la neige
-      ! in  : d
-      ! out : rhox=masse volumique
-      
-      REAL*8 D
-      REAL*8 RHOX
-
-      RHOX=1000*0.178*D**(-0.922) !kg/m3
-
-      RETURN
-      END
-      !END FUNCTION BR07RHOX   
-            
-
-C     ###################################
       SUBROUTINE ZA05RHOX(D,Frim, RHOX) 
 C     ###################################
-      ! Caclul de la masse volumique selon Zawadzki et al. 2005
-      ! pour la neige
-      ! in  : d, frim
-      ! out : rhox=masse volumique
+      ! Density of rimed snow, Zawadzki et al. 2005 (DSTYfunc ZA05),
+      ! function of the degree of riming Frim. Not used by the predefined
+      ! configurations: kept for a future rime fraction (option of snow)
+      ! in  : d (mm), frim
+      ! out : rhox density (kg m-3)
       
       REAL*8 D,Frim
       REAL*8 RHOX
@@ -1733,10 +1237,11 @@ C     ###################################
 C     ###################################
       SUBROUTINE LS15RHOX(D,Frim, RHOX) 
 C     ###################################
-      ! Caclul de la masse volumique selon Leinonen and Szyrmer (2015)
-      ! pour la neige
-      ! in  : d, frim
-      ! out : rhox=masse volumique
+      ! Density of rimed snow, Leinonen and Szyrmer (2015) (DSTYfunc LS15),
+      ! function of the degree of riming Frim. Not used by the predefined
+      ! configurations: kept for a future rime fraction (option of snow)
+      ! in  : d (mm), frim
+      ! out : rhox density (kg m-3)
       
       REAL*8 D,Frim
       REAL*8 RHOX
@@ -1756,10 +1261,11 @@ C     ###################################
 C     ###################################
       SUBROUTINE MO17RHOX(D,Frim,P, RHOX) 
 C     ###################################
-      ! Caclul de la masse volumique selon Moisseev et al. 2017
-      ! pour la neige
-      ! in  : d, frim
-      ! out : rhox=masse volumique
+      ! Density of rimed snow, Moisseev et al. 2017 (DSTYfunc MO17),
+      ! function of the degree of riming Frim. Not used by the predefined
+      ! configurations: kept for a future rime fraction (option of snow)
+      ! in  : d (mm), frim
+      ! out : rhox density (kg m-3)
       
       REAL*8 D,Frim,P
       REAL*8 RHOX
@@ -1782,7 +1288,6 @@ c     ###################################
       COMPLEX*16 EPSX !out: particule dielectric constant
       
       REAL*8 FVI
-      COMPLEX*16 NUMLOC,DENLOC 
       
       FVI=RHOP/RHOI ! Ice volume fraction: equation (3) in Ryzhkov et al (2011)
       CALL QEPSX_MaxGar(EPSA,EPSI,FVI,EPSX) 
@@ -1926,9 +1431,10 @@ C     ###################################
           FVW=1-RHOP/RHOI !eq 34 doc or 4.14 PhD Le Bastard 2019
           CALL QEPSX_MaxGar(EPSI,EPSW,FVW,EPSSHELL)
     
-          ! Volume des cavités remplies d'eau liquide
+          ! volume of the cavities filled with liquid water
           Vw=Fw*(P/6)*(D**3)*(RHOP/RHOLW) ! eq 18 doc
-          ! Volume de l'ensemble des cavités (en excluant celles qui ont disparu suite à la diminution de taille de l'hydrométéore)
+          ! volume of all the cavities (without those that disappeared
+          ! as the particle shrinks)
           !Vc=(P/6)*(D**3)*(1-RHOGi/RHOI-Fw)
           Vc=(P/6)*(Deq**3)*(1-RHOP/RHOI) ! eq 19 doc
           ! Fraction volumique du coeur
@@ -1967,86 +1473,17 @@ C     ###################################
 
 
 C     ###################################
-      SUBROUTINE QEPSX_MAX_GAR_LB(RHOI,RHOLW,RHOX,EPSI,TK,FREQ,FW,EPSX) 
-C     ###################################
-      ! Dielectric function using Maxwell Garnett weighted rule (Matrosov 2008 eq 7)
-      
-      ! 1.  Calculation of the dry snow/graupel dielectric constant assuming
-      ! solid ice inclusions in an air matrix: EPSX (for dry graupel/snow)
-      ! 2. calculation of the dielectric constants of melting hydrometeors as:
-      !    -  snow/graupel inclusions in a water matrix: EPSXWS
-      !    -  or water inclusions in the snow/graupel matrix: EPSXSW
-      ! 3. Combination of EPSXWS and EPSXSW with MG weighted rule: EPSX (for wet graupel/snow) 
-    
-      REAL*8 FW,FVW,FPW
-      REAL*8 TK, FREQ
-      REAL*8 RHOI,RHOLW,RHOX
-      COMPLEX*16 EPSI,EPSW,EPSX,EPSXSW,EPSXWS
-      COMPLEX*16 NUMLOC,NUMSW,NUMWS,DENLOC,DENSW,DENWS
-
-      !--- Step 1  
-      !Dielectric constant of dry snow/graupel or hail:
-      ! ice inclusions in an air matrix
-      ! equation (4) in Ryzhkov et al (2011)
-      CALL QEPSI(TK,FREQ,EPSI)
-      FVW=RHOX/RHOI ! Ice volume fraction: equation (3) in Ryzhkov et al (2011)
-      NUMLOC=1+2*FVW*((EPSI-1)/(EPSI+2))
-      DENLOC=1-FVW*((EPSI-1)/(EPSI+2))
-      EPSX=NUMLOC/DENLOC
-
-
-      IF(FW .GT. 0) THEN ! mixture of ice and water
-         !Fraction en eau liquide volumique
-         !FVW=(RHOX*FW)/(RHOLW-RHOLW*FW+RHOX*FW)
-         FVW=FW*(1-FW**2)*(RHOSi/RHOLW)+FW**3
-
-        !Calcul de EPSW
-        CALL QEPSW(TK,FREQ,EPSW)
-
-        !EPSXSW : Maxwell Garnett => water inclusions in graupel matrix (Ryzhkov 2011, Matrosov 2008)
-        NUMSW=1+2*FVW*(EPSW-EPSX)/(EPSW+2*EPSX)
-        DENSW=1-FVW*(EPSW-EPSX)/(EPSW+2*EPSX)
-        EPSXSW=EPSX*NUMSW/DENSW
-
-
-        !EPSXWS:  Maxwell Garnett => graupel inclusions in water matrix
-        NUMWS=1+2*(1-FVW)*(EPSX-EPSW)/(EPSX+2*EPSW)
-        DENWS=1-(1-FVW)*(EPSX-EPSW)/(EPSX+2*EPSW)
-        EPSXWS=EPSW*NUMWS/DENWS
-
-      
-        !MG weighted rule (Matrosov 2008)
-        !IF (FVW .LT. 0.37) THEN 
-        IF (FVW .LT. 0.37) THEN 
-          FPW=0
-        ELSE
-          IF (FVW .GT. 0.63) THEN
-            FPW=1
-          ELSE
-            FPW=(FVW-0.37)/(0.63-0.37)
-          ENDIF  
-        ENDIF !end MG 
-        EPSX=EPSXSW*(1-FPW)+EPSXWS*FPW
-        !EPSX=EPSXWS
-
-        !WRITE (0, *) FVW, FPW
-
-      ENDIF !ENDIF FW>0 
-      WRITE(4,*) "EPSX",EPSX
-
-      RETURN
-      END
-      !END FUNCTION QEPSX_MAX_GAR
-
-
-C     ###################################
       SUBROUTINE QEPSX_BOHR_BATT(RHOI,RHOLW,RHOX,EPSI,TK,FREQ,FW,EPSX) 
 C     ###################################
-      ! Caclul de la constante diélectrique selon la formulation de Bohren and Battan (1982)
-      ! in  : rhoi, rholw, rhox
-      !       epsi, tk, freq
-      !       fw
-      ! out : epsx=rapport d'axe
+      ! Meant for the permittivity of wet graupel of Bohren and Battan
+      ! (1982), the mixing rule of the operational AROME bright band
+      ! (Caumont et al. 2006; operadar option T_pos uses its 14 % water /
+      ! 86 % ice spheres). NOT FUNCTIONAL and not called: EPSMAT and EPSINC
+      ! are not set and KSI is not the Bohren and Battan factor (no log
+      ! term); debug output on unit 4. Kept as a starting point for a T_pos
+      ! table of wet graupel: to be rewritten before any use.
+      ! in  : rhoi, rholw, rhox (kg m-3), tk (K), freq (Hz), fw
+      ! out : epsi (ice), epsx (complex permittivity of the particle)
     
       REAL*8 FW,FVW,FPW
       REAL*8 TK, FREQ

@@ -10,13 +10,11 @@
 MODE=""
 NEW_CONF=""
 BAND=""
-JOBS=1   # number of Tmat processes run in parallel (option -j)
-KEEP_TEXT=false  # option --text: keep the text tables, no NetCDF conversion
-INTEGRATION="python"  # integration over the PSD: tables_generator/src/tmat_integration.py (or "fortran": TmatInt)
+JOBS=1   # number of Tmat and integration processes run in parallel (option -j)
 SNOW_PSD_LIST=()  # option --snow-psd: snow PSD options (W23, F07ML, F07TR) integrated in addition to the default PSD
 LIMA_2M=false     # option --lima-2m: also the LIMA 2-moment tables of snow, graupel, hail and their melting species
 LIMA_2M_TYPES=" ss gg hh ws wg wh "
-PYTHON="${PYTHON:-python3}"  # Python with xarray and netCDF4, used to convert the tables to NetCDF
+PYTHON="${PYTHON:-python3}"  # Python with xarray, netCDF4 and scipy: NetCDF conversion and integration over the PSD
 
 # Parameters list
 HYDRO_LIST=("cs" "cl" "rr" "ii" "ss" "gg" "hh" "wg" "wh") # "ws": melting snow of Ryzhkov et al. 2011
@@ -69,12 +67,11 @@ Options:
                     PSD shape parameters are in param/LIMA_2M_constants.txt (Python integration only).
                     The 2-moment tables hold the coefficients of one particle as a function of the
                     mean mass M/N: they are about as small and fast to make as the 1-moment tables.
-  --fortran-int     integrate over the PSD with the Fortran TmatInt instead of
-                    tables_generator/src/tmat_integration.py (same results; no --snow-psd).
-  --text            keep the tables as text files (no conversion to NetCDF; implies
-                    --fortran-int). By default each table is converted to <table>.nc (about 10
-                    times smaller) and the text file is deleted; this needs a Python with
-                    xarray, netCDF4 and scipy (set PYTHON=/path/to/python if not python3).
+
+Tmat writes the single-particle table TmatCoefDiff_<band><type> as text: it is converted to
+TmatCoefDiff_<band><type>.nc (about 10 times smaller, text file deleted) and integrated over the
+PSD by tables_generator/src/tmat_integration.py into TmatCoefInt_<scheme>_<n>M_<band><type>.nc.
+This needs a Python with xarray, netCDF4 and scipy (set PYTHON=/path/to/python if not python3).
 
 Bands: ${BAND_LIST[@]}
 
@@ -109,12 +106,10 @@ while [[ $# -gt 0 ]]; do
             [[ "$1" =~ ^[1-9][0-9]*$ ]] || { echo "/!\ Error: -j/--jobs expects a positive integer."; exit 1; }
             JOBS="$1"
             ;;
-        --text)
-            KEEP_TEXT=true
-            INTEGRATION="fortran"
-            ;;
-        --fortran-int)
-            INTEGRATION="fortran"
+        --text|--fortran-int)
+            echo "/!\ Option $1 removed (12/2026): the Fortran TmatInt was replaced by tables_generator/src/tmat_integration.py"
+            echo "    (same results), which reads and writes NetCDF tables."
+            exit 1
             ;;
         --lima-2m)
             LIMA_2M=true
@@ -184,39 +179,6 @@ run_tmat() {
     return $status
 }
 
-# Run TmatInt for one type and scheme, split over $JOBS processes (blocks of temperatures).
-# Usage: run_tmatint <output subfolder> <type> <micro> <moment> <output TmatCoefInt>
-run_tmatint() {
-    local repo="$1" h="$2" micro="$3" moment="$4" out="$5"
-    local coefdiff="${TABLE_FOLDER}/${repo}/TmatCoefDiff_${BAND}${h}"
-    local ntc
-    ntc=$(sed -n 2p "$coefdiff" | awk '{printf "%d", ($14-$12)/$13+1.5}')
-    local njobs=$(( JOBS < ntc ? JOBS : ntc ))
-    local chunk=$(( (ntc + njobs - 1) / njobs ))
-    njobs=$(( (ntc + chunk - 1) / chunk ))
-    local tmp
-    tmp=$(mktemp -d "${out}.tmp.XXXXXX")
-    local pids=() j first last status=0
-    for (( j=0; j<njobs; j++ )); do
-        first=$(( j * chunk ))
-        last=$(( first + chunk - 1 ))
-        (( last > ntc - 1 )) && last=$(( ntc - 1 ))
-        "$SRC_DIR/TmatInt" "$SRC_DIR" "$repo" "$h" "$BAND" "$micro" "$moment" "$first" "$last" "$tmp/int_$j" \
-            > "$tmp/log_$j" 2>&1 &
-        pids+=($!)
-    done
-    for (( j=0; j<njobs; j++ )); do
-        wait "${pids[$j]}" || status=1
-    done
-    if [[ $status -eq 0 ]]; then
-        { cat "$tmp/int_0"; for (( j=1; j<njobs; j++ )); do tail -n +4 "$tmp/int_$j"; done; } > "$out"
-    else
-        cat "$tmp"/log_* | grep -iE "error|not found" | sort -u | head -5
-    fi
-    rm -rf "$tmp"
-    return $status
-}
-
 # Integration over the PSD with tables_generator/src/tmat_integration.py (reads TmatCoefDiff_<band><type>.nc)
 # Usage: run_python_int <output subfolder> <type> <micro> <moment> <snow PSD or ""> <output TmatCoefInt .nc> <log>
 run_python_int() {
@@ -246,10 +208,16 @@ int_targets() {
     done
 }
 
-# Convert a text table to NetCDF (<table>.nc) and delete the text file, unless --text
+# Convert a text table to NetCDF (<table>.nc) and delete the text file
 to_netcdf() {
-    [[ $KEEP_TEXT == true ]] && return 0
     "$PYTHON" "$TABLE_IO" to-netcdf "$1" > /dev/null || { echo "/!\ Error: conversion of $1 to NetCDF failed (text file kept)"; return 1; }
+}
+
+# True if <table>.nc is a 2-moment table of the former layout (concentration axis N, made before 12/2026),
+# no longer read by operadar: it is made again per particle
+former_2m_layout() {
+    [[ "$("$PYTHON" -c "import netCDF4, sys; print('former' if 'N' in netCDF4.Dataset(sys.argv[1]).dimensions else '')" \
+         "$1" 2>/dev/null)" == former ]]
 }
 
 # Core table generation function
@@ -315,91 +283,49 @@ generate_tables() {
             fi
         fi
 
-        # Scattering coefficients as a function of the diameter (Tmat), if not already there
+        # Scattering coefficients as a function of the diameter (Tmat), if not already there, in NetCDF
         local coefdiff="${TABLE_FOLDER}/${output_subfolder}/TmatCoefDiff_${BAND}${H}"
-        local missing_int=false target NAME PSD
-        for target in $(int_targets "$H"); do
-            IFS=: read -r NAME MICRO PSD MOM <<< "$target"
-            [[ -n "$MOM" && $INTEGRATION == fortran ]] && continue
-            MOMENT=${MOM:-$(grep "^${MICRO}" "$PARAM_FILE" | cut -d: -f2)}
-            OUT_FILE="${TABLE_FOLDER}/${output_subfolder}/TmatCoefInt_${NAME}_${MOMENT}_${BAND}${H}"
-            [[ -f "$OUT_FILE" || -f "$OUT_FILE.nc" ]] || missing_int=true
-        done
-        if [[ $INTEGRATION == fortran && ! -f "$coefdiff" && -f "$coefdiff.nc" && $missing_int == true ]]; then
-            # TmatInt reads the text file: write it back from the NetCDF file
-            echo "Writing $coefdiff from $coefdiff.nc for TmatInt"
-            "$PYTHON" "$TABLE_IO" to-text "$coefdiff.nc" "$coefdiff" > /dev/null || {
-                echo "Failed to write $coefdiff from the NetCDF file"; FAILURES=$((FAILURES+1)); continue; }
-        fi
-        if [[ ! -f "$coefdiff" && ! -f "$coefdiff.nc" ]]; then
-            if run_tmat "$PARAM_FILE" "$coefdiff.part" \
-                        "${TABLE_FOLDER}/${output_subfolder}/TmatResu_${BAND}${H}" \
-                        "${TABLE_FOLDER}/${output_subfolder}/Tmat_${BAND}${H}.log"; then
-                mv "$coefdiff.part" "$coefdiff"
-            else
-                rm -f "$coefdiff.part"
-                echo "Failed to compute the scattering coefficients for ${H} (Tmat)"
-                FAILURES=$((FAILURES+1))
-                continue
-            fi
-        else
+        if [[ -f "$coefdiff.nc" ]]; then
+            echo "Using existing table: $coefdiff.nc"
+        elif [[ -f "$coefdiff" ]]; then
             echo "Using existing table: $coefdiff"
-        fi
-
-        # The Python integration reads the NetCDF TmatCoefDiff table
-        if [[ $INTEGRATION == python && -f "$coefdiff" && ! -f "$coefdiff.nc" && $missing_int == true ]]; then
-            "$PYTHON" "$TABLE_IO" to-netcdf "$coefdiff" --keep-text > /dev/null || {
-                echo "Failed to write $coefdiff.nc"; FAILURES=$((FAILURES+1)); continue; }
+            to_netcdf "$coefdiff" || { FAILURES=$((FAILURES+1)); continue; }
+        elif run_tmat "$PARAM_FILE" "$coefdiff.part" \
+                      "${TABLE_FOLDER}/${output_subfolder}/TmatResu_${BAND}${H}" \
+                      "${TABLE_FOLDER}/${output_subfolder}/Tmat_${BAND}${H}.log"; then
+            mv "$coefdiff.part" "$coefdiff"
+            to_netcdf "$coefdiff" || { FAILURES=$((FAILURES+1)); continue; }
+        else
+            rm -f "$coefdiff.part"
+            echo "Failed to compute the scattering coefficients for ${H} (Tmat)"
+            FAILURES=$((FAILURES+1))
+            continue
         fi
 
         # Integration over the PSD for each microphysics scheme (and snow PSD option)
+        local target NAME MICRO PSD MOM MOMENT OUT_FILE
         for target in $(int_targets "$H"); do
             IFS=: read -r NAME MICRO PSD MOM <<< "$target"
             MOMENT=${MOM:-$(grep "^${MICRO}" "$PARAM_FILE" | cut -d: -f2)}
             OUT_FILE="${TABLE_FOLDER}/${output_subfolder}/TmatCoefInt_${NAME}_${MOMENT}_${BAND}${H}"
-
-            if [[ -n "$MOM" && $INTEGRATION == fortran ]]; then
-                echo "Skipping ${NAME} ${MOMENT} for ${H}: the LIMA 2-moment tables need the Python integration (no --fortran-int/--text)"
-            elif [[ -f "$OUT_FILE" && ! -f "$OUT_FILE.nc" && $KEEP_TEXT == false ]]; then
-                to_netcdf "$OUT_FILE" || FAILURES=$((FAILURES+1))  # text table left by an earlier run
-            elif [[ ! -f "$OUT_FILE" && ! -f "$OUT_FILE.nc" && $INTEGRATION == python ]]; then
-                if run_python_int "$output_subfolder" "$H" "$MICRO" "$MOMENT" "$PSD" "$OUT_FILE.nc" \
-                                  "${TABLE_FOLDER}/${output_subfolder}/TmatInt_${NAME}_${MOMENT}_${BAND}${H}.log"; then
-                    echo "Successfully generated tables for ${H} with ${NAME} microphysics"
-                else
-                    echo "Failed to generate tables for ${H} with ${NAME}"
-                    FAILURES=$((FAILURES+1))
-                fi
-            elif [[ ! -f "$OUT_FILE" && ! -f "$OUT_FILE.nc" && -n "$PSD" ]]; then
-                echo "Skipping ${NAME} for ${H}: snow PSD options need the Python integration (no --fortran-int/--text)"
-            elif [[ ! -f "$OUT_FILE" && ! -f "$OUT_FILE.nc" ]]; then
-                if run_tmatint "$output_subfolder" "$H" "$MICRO" "$MOMENT" "$OUT_FILE" && to_netcdf "$OUT_FILE"; then
-                    echo "Successfully generated tables for ${H} with ${MICRO} microphysics"
-                else
-                    echo "Failed to generate tables for ${H} with ${MICRO}"
-                    FAILURES=$((FAILURES+1))
-                fi
+            local two_moment=false remake=false
+            [[ "$MOMENT" == "2M" || "$H" == "ii" ]] && two_moment=true
+            if $two_moment && [[ -f "$OUT_FILE.nc" ]] && former_2m_layout "$OUT_FILE.nc"; then
+                remake=true
+                echo "$OUT_FILE.nc: 2-moment table of the former layout (axis N), made again per particle"
+            fi
+            if [[ -f "$OUT_FILE.nc" ]] && ! $remake; then
+                echo "Using existing table: $OUT_FILE.nc"
+            elif [[ -f "$OUT_FILE" ]] && ! $two_moment; then
+                to_netcdf "$OUT_FILE" || FAILURES=$((FAILURES+1))  # 1-moment text table of an earlier version
+            elif run_python_int "$output_subfolder" "$H" "$MICRO" "$MOMENT" "$PSD" "$OUT_FILE.nc" \
+                                "${TABLE_FOLDER}/${output_subfolder}/Int_${NAME}_${MOMENT}_${BAND}${H}.log"; then
+                echo "Successfully generated tables for ${H} with ${NAME} microphysics"
             else
-                echo "Using existing table: $OUT_FILE"
+                echo "Failed to generate tables for ${H} with ${NAME}"
+                FAILURES=$((FAILURES+1))
             fi
         done
-
-        # The text TmatCoefDiff file is no longer needed once all the TmatCoefInt tables exist
-        missing_int=false
-        for target in $(int_targets "$H"); do
-            IFS=: read -r NAME MICRO PSD MOM <<< "$target"
-            [[ (-n "$PSD" || -n "$MOM") && $INTEGRATION == fortran ]] && continue
-            MOMENT=${MOM:-$(grep "^${MICRO}" "$PARAM_FILE" | cut -d: -f2)}
-            OUT_FILE="${TABLE_FOLDER}/${output_subfolder}/TmatCoefInt_${NAME}_${MOMENT}_${BAND}${H}"
-            [[ -f "$OUT_FILE.nc" ]] || missing_int=true
-        done
-        if [[ -f "$coefdiff" && $KEEP_TEXT == false && $missing_int == false ]]; then
-            if [[ -f "$coefdiff.nc" ]]; then
-                rm -f "$coefdiff"
-            else
-                to_netcdf "$coefdiff" || FAILURES=$((FAILURES+1))
-            fi
-        fi
     done
 
     echo ""
@@ -410,21 +336,17 @@ generate_tables() {
     echo "All tables are in ${TABLE_FOLDER}/${output_subfolder}/"
 }
 
-# The Fortran programs are not in git: they must be compiled once (and again after a change of the sources)
-PROGS=(Tmat)
-[[ $INTEGRATION == fortran ]] && PROGS+=(TmatInt)
-for prog in "${PROGS[@]}"; do
-    if [[ ! -x "${SRC_DIR}/${prog}" ]]; then
-        echo "/!\ Error: ${SRC_DIR}/${prog} not found. Compile the programs first:"
-        echo "    cd ${SRC_DIR} && make -f makefile_createTable && make -f makefile_integrationOverPsd"
-        exit 1
-    fi
-done
+# Tmat is not in git: it must be compiled once (and again after a change of the sources)
+if [[ ! -x "${SRC_DIR}/Tmat" ]]; then
+    echo "/!\ Error: ${SRC_DIR}/Tmat not found. Compile it first:"
+    echo "    cd ${SRC_DIR} && make -f makefile_createTable"
+    exit 1
+fi
 
-# The conversion to NetCDF needs xarray and netCDF4
-if [[ $KEEP_TEXT == false ]] && ! "$PYTHON" -c "import xarray, netCDF4, scipy" 2>/dev/null; then
+# The conversion to NetCDF and the integration need xarray, netCDF4 and scipy
+if ! "$PYTHON" -c "import xarray, netCDF4, scipy" 2>/dev/null; then
     echo "/!\ Error: '$PYTHON' cannot import xarray, netCDF4 and scipy, needed to integrate and write the tables in NetCDF."
-    echo "    Activate the operadar environment, set PYTHON=/path/to/python, or use --text to keep text tables."
+    echo "    Activate the operadar environment or set PYTHON=/path/to/python."
     exit 1
 fi
 

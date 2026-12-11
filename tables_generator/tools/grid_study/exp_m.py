@@ -1,7 +1,8 @@
 # Copyright © 2018-2026 Météo-France and CNRS (CNRM). SPDX-License-Identifier: CECILL-C
 # OPERADAR is governed by the CeCILL-C licence: see LICENCE.txt and NOTICE.md at the root of the repository.
-"""Experiment 4: content (expM) and concentration (expCC) steps of TmatInt, emulating operadar's
-linear interpolation of the linear coefficients in log10(M) and log10(N)."""
+"""Experiment 4: content step (expM, or mean mass step expMmean of the 2-moment tables), emulating operadar's
+linear interpolation of the linear coefficients in log10(M). (The concentration step expCC of the 2-moment
+tables of TmatInt was also studied in 11/2026: the per-particle 2-moment tables have no concentration axis.)"""
 import json, math, sys
 from study import *
 jobs = []
@@ -23,11 +24,4 @@ for b in sys.argv[1].split(","):
         for st in (0.02, 0.05, 0.1):
             test = interp_axis(rows, 3, lambda M, st=st: abs((math.log10(M) + 7) / st - round((math.log10(M) + 7) / st)) < 0.1)
             line["steps"]["M%g" % st] = errors(ref, test, zmin)
-        if load_default(b, h)[MICRO] == "2M":  # P3 = concentration N
-            # interpolation in log10(N): emulate with a log axis on P3
-            for st in (0.2, 0.5):
-                logged = {(k[0], k[1], math.log10(k[2]), k[3]): v for k, v in rows.items()}
-                test = interp_axis(logged, 2, lambda ln, st=st: abs(ln / st - round(ln / st)) < 0.1)
-                test = {(k[0], k[1], float(f"{10 ** k[2]:.3g}"), k[3]): v for k, v in test.items()}
-                line["steps"]["N%g" % st] = errors(ref, test, zmin)
         print(json.dumps(line), flush=True)

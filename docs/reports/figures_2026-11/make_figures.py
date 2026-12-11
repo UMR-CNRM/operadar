@@ -18,7 +18,7 @@ import matplotlib.pyplot as plt
 
 TAB = "tables_generator/tables"
 OUT = os.path.dirname(os.path.abspath(__file__))
-COLS = ["Tc", "ELEV", "P3", "M", "zhh", "zdr", "kdp", "rhohv", "zhhR", "zdrR", "kdpR", "Mfrac"]
+COLS = ["Tc", "ELEV", "M", "zhh", "zdr", "kdp", "rhohv", "zhhR", "zdrR", "kdpR", "Mfrac"]
 COLORS = ["#2a6fdb", "#e3711b", "#1a9e77", "#c2366b", "#7a5cc7", "#8c6d1f", "#4c4c4c", "#d4a017"]
 
 
@@ -27,15 +27,18 @@ def nearest(values, x):
     return values[np.argmin(np.abs(values - x))]
 
 
-def load(config, name, Tc, P3=None, elev=None):
-    """Rows of TmatCoefInt_<name> at the grid values closest to Tc and P3 (and elev)."""
+def load(config, name, Tc, x3=None, elev=None):
+    """Rows of TmatCoefInt_<name> at the grid values closest to Tc and x3 (third axis of the table: Fw, or the
+    concentration N of the 2-moment tables of that time) and elev."""
     path = f"{TAB}/{config}/TmatCoefInt_{name}"
-    df = read_table_dataframe(path, COLS)  # NetCDF (<path>.nc) or text table, rhohv 'Infinity' read as NaN
+    third = "N" if ("_2M_" in name or name.endswith("ii")) else "Fw"
+    df = read_table_dataframe(path, COLS + [third])  # NetCDF (<path>.nc) or text, rhohv 'Infinity' read as NaN
+    df["x3"] = df[third]
     df = df[np.abs(df.Tc - Tc) < 1e-3]
     if df.empty:
         raise ValueError(f"{path}: Tc={Tc} not on the grid")
-    if P3 is not None:
-        df = df[df.P3 == nearest(df.P3.values, P3)]
+    if x3 is not None:
+        df = df[df.x3 == nearest(df.x3.values, x3)]
     if elev is not None:
         df = df[np.abs(df.ELEV - elev) < 1e-3]
     return df
@@ -57,8 +60,8 @@ def fig_elevation():
     ]
     variables = [("zhh", "Zh (dBZ)"), ("zdr", "Zdr (dB)"), ("kdp", "Kdp (°/km)"), ("rhohv", "ρhv")]
     fig, axes = plt.subplots(1, 4, figsize=(18, 4.8))
-    for i, (label, name, Tc, P3, M) in enumerate(cases):
-        d = at_M(load("David2026PhD", name, Tc, P3), M)
+    for i, (label, name, Tc, x3, M) in enumerate(cases):
+        d = at_M(load("David2026PhD", name, Tc, x3), M)
         for ax, (v, vlabel) in zip(axes, variables):
             ax.plot(d.ELEV, d[v], "-o", color=COLORS[i], lw=2, ms=4, label=label)
             if name.endswith("rr") and v in ("zdr", "kdp"):
@@ -89,9 +92,9 @@ def fig_configurations():
     ]
     variables = [("zhh", "Zh (dBZ)"), ("zdr", "Zdr (dB)"), ("kdp", "Kdp (°/km)"), ("rhohv", "ρhv")]
     fig, axes = plt.subplots(1, 4, figsize=(18, 4.8))
-    for i, (label, name, Tc, P3) in enumerate(cases):
+    for i, (label, name, Tc, x3) in enumerate(cases):
         for config, ls in (("David2025AMT", "-"), ("David2026PhD", "--")):
-            d = load(config, name, Tc, P3, elev=0).sort_values("M")
+            d = load(config, name, Tc, x3, elev=0).sort_values("M")
             d = d[(d.Mfrac > 0.99) & (d.M <= 1e-2)]
             for ax, (v, vlabel) in zip(axes, variables):
                 ax.plot(d.M * 1e3, d[v], ls, color=COLORS[i], lw=2,

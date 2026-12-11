@@ -13,6 +13,9 @@ scripts of `plot_tools/`, which read the operadar outputs directly (see `plot_to
 | `plot_D_M_varpol_all_tempe.py` (curves of one type at several temperatures) | `plot_tables_2D.py` (M-Tc maps) |
 | `plot_D_M_varpol_Rayleigh_test.py` | `plot_D_M_varpol_Rayleigh.py` |
 
+The two `plot_D_M_varpol_*` drafts read the text tables of the former format (concentration axis N for the
+2-moment species and pristine ice) and are not updated: use the scripts that replace them.
+
 Differences with the drafts: interpolation of the model levels on heights inside the scripts (no
 `*interp.nc` files), cell cores and envelopes computed from the column maximum of Zh as in David et al. (2025,
 AMT), quantiles from histograms (constant memory, statistics of several cases can be added), Fw of the wet

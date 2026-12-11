@@ -271,7 +271,7 @@ negative at W band and at Ka band above ~4 g/m³ (large drops).*
 ## 9. Changes of 23 November 2026: NetCDF tables, wet hail, snow, radar sensitivity
 
 ### NetCDF tables
-The text tables repeated the grid (Tc, ELEV, P3, M or D) on every row and wrote each value with 11 characters.
+The text tables repeated the grid (Tc, ELEV, Fw or N, M or D) on every row and wrote each value with 11 characters.
 `generate_tables.sh` now converts each table to NetCDF (`<table>.nc`) as soon as it is written, and deletes the
 text file:
 

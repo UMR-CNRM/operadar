@@ -1,0 +1,15 @@
+# Expected differences between the lookup tables of OPERADAR v1.0.1 (June 2026) and the tables of December 2026,
+# for tables_generator/tools/compare_versions.py --expected. One rule per line: glob pattern on the table name, optionally
+# followed by :variables (comma separated) | explanation.
+# Sources: docs/reports/2026-11_lookup_tables_update.md (section 2), docs/reports/2026-12_phyex_constants.md,
+# docs/reports/2026-12_release_v1.1.0.md.
+*:zhh | |K|^2 of the radar constant: computed as Re(K^2) before Nov. 2026 (up to 0.4 dB on zhh at Ka and W bands), conventional |K|^2 of the band since Dec. 2026 (zhh only: sighh, kdp, Ah unchanged)
+TmatCoefInt_ICE3_* | ICE3 PSD of the Fortran TmatInt: intercept No computed with the slope lambda of the previous call (N(D) off by ~5), fixed Nov. 2026
+TmatCoefInt_*_2M_* | 2-moment tables of TmatInt: number of Fw values overwritten, rows read at the wrong place (fixed Nov. 2026); per-particle tables since Dec. 2026 (interpolation, < 0.06 dB)
+TmatCoefInt_*ii | pristine ice: 2-moment rows of TmatInt (see 2M) and density of the mass-diameter law capped at solid ice (Nov. 2026)
+TmatCoef*ss | snow: density of the mass-diameter law capped at solid ice (Nov. 2026); ICE3 snow tables up to 158 mm instead of 50 mm (Mfrac)
+TmatCoef*gg | graupel: density capped at solid ice (Nov. 2026); temperatures -40 to 0 degC
+TmatCoef*hh | hail: ice permittivity (Hufford 1991) had a pole at 29.06 degC (up to 11 dB near 29 degC), fixed Nov. 2026
+TmatCoef*wg | wet graupel: canting width overwritten for canting=analyt (wrong Zdr), Fw step 0.05 -> 0.01 (0.4-0.7 dB), Nov. 2026
+TmatCoef*wh | wet hail: never computed before Nov. 2026 (same as wet graupel otherwise)
+TmatCoefInt_LIMA_2M_*cl | LIMA cloud droplets: PSD of cs (alpha = 3, nu = 1) over land and sea since Dec. 2026 (PHYEX check, Zh of cl 4.5 dB too high before)

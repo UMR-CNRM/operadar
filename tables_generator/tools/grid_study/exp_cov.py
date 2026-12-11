@@ -24,19 +24,19 @@ for b, h in meta:
     if res[f"{b}{h}|cur"]["rows"] is None or res[f"{b}{h}|ext"]["rows"] is None:
         print(json.dumps(dict(band=b, type=h, failed=(res[f"{b}{h}|cur"].get("error") or res[f"{b}{h}|ext"]["error"])[-300:])), flush=True); continue
     cur, ext = as_derived(res[f"{b}{h}|cur"]["rows"]), as_derived(res[f"{b}{h}|ext"]["rows"])
-    by_p3 = {}
+    by_fw = {}
     for k, c in cur.items():
         e = ext.get(k)
         if c is None or e is None: continue
-        by_p3.setdefault(k[2], []).append((k[3], c, e))
-    out = dict(band=b, type=h, micro=MICRO, p3={})
-    for p3, items in sorted(by_p3.items()):
+        by_fw.setdefault(k[2], []).append((k[3], c, e))
+    out = dict(band=b, type=h, micro=MICRO, fw={})
+    for fw, items in sorted(by_fw.items()):
         items.sort()
         bias = [(M, e["zref"], e["Zh"] - c["Zh"], c["mfrac"], e["mfrac"]) for M, c, e in items]
         visible = [x for x in bias if x[1] > ZMIN]
         worst = max(visible, key=lambda x: x[2], default=None)
         ok = [x for x in bias if x[2] < 0.05]
-        out["p3"][p3] = dict(
+        out["fw"][fw] = dict(
             worst_visible_bias=worst,   # (M, Zh_true, bias dB, Mfrac cur, Mfrac ext)
             M_ok_min=min((x[0] for x in ok), default=None), M_ok_max=max((x[0] for x in ok), default=None),
             n_visible_biased=sum(1 for x in visible if x[2] > 0.05), n_visible=len(visible))

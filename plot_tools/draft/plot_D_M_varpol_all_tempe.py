@@ -115,9 +115,9 @@ for plot in listplot:
             Tcol=df['Tc'].to_numpy()
             ELEV=df['ELEV'].to_numpy()
             if (plot=='M'):
-                P3col=df['P3'].to_numpy()                           
+                third_col=df['N' if 'N' in df else 'Fw'].to_numpy()                           
             else:
-                P3col=df['Fw'].to_numpy()
+                third_col=df['Fw'].to_numpy()
 
             vn['Zh'],vn['Zdr']=df['zhh'].to_numpy(),df['zdr'].to_numpy()
             vn['Rhohv'],vn['Kdp']=df['rhohv'].to_numpy(),df['kdp'].to_numpy()
@@ -126,7 +126,7 @@ for plot in listplot:
             
 
             #for itempe,tempe in enumerate(T_list):
-            #    ind = np.where((Tcol == tempe)*(ELEV == ELEVsel)*(P3col == Fw)) 
+            #    ind = np.where((Tcol == tempe)*(ELEV == ELEVsel)*(third_col == Fw)) 
             ind2 = np.where((ELEV == ELEVsel)*(Tcol==-40)) 
             #    label=legend_list[typeh]+" Fw="+str(Fw)+" T="+str(tempe)+u'\u00B0C'
                 #ax[ivar].plot(x[ind],vn[var][ind],label = label,color=color_list[itempe],linewidth=lw)#,s=0.5)

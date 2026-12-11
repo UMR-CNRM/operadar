@@ -33,9 +33,9 @@ The tables are made in two steps by \code{generate_tables.sh}:
 \item the Fortran program \code{Tmat} (T-matrix code of Mishchenko and Travis 1994) computes the scattering of
       single particles on the grid (temperature, elevation, $F_w$, diameter) for each hydrometeor type;
 \item \code{tables_generator/src/tmat_integration.py} integrates it over the PSD of the scheme (ICE3 1 moment, LIMA
-      1 and 2 moments, and the snow PSD options) and writes the NetCDF integrated tables. It is the Python version
-      of the Fortran program \code{TmatInt}, with the same results (within the 4 significant digits of the
-      \code{TmatInt} output) and about 15 times faster; \code{--fortran-int} uses \code{TmatInt}.
+      1 and 2 moments, and the snow PSD options) and writes the NetCDF integrated tables. It replaced the Fortran
+      program \code{TmatInt} in December 2026, with the same results (within the 4 significant digits of the
+      \code{TmatInt} output) and about 15 times faster.
 \end{enumerate}
 \begin{lstlisting}
 cd tables_generator/src && make -f makefile_createTable && cd ../..   # once (gfortran + LAPACK)
@@ -62,8 +62,9 @@ melting snow is negligible above $+5^\circ$C and operadar uses the last row abov
 Each table is a NetCDF file: integrated tables on the grid $(T_c, \text{ELEV}, F_w, M)$ (1-moment species) or
 $(T_c, \text{ELEV}, F_w, M/N)$ (2-moment species and pristine ice: coefficients of one particle per m$^3$ as a
 function of the mean mass $M/N$; for a PSD of fixed shape the coefficients of $(M, N)$ are $N$ times those of one
-particle of mass $M/N$, so the table needs no concentration axis; tables made before December 2026:
-$(T_c, \text{ELEV}, N, M)$, still read), single-particle tables on
+particle of mass $M/N$, so the table needs no concentration axis; the 2-moment tables made before December 2026,
+on $(T_c, \text{ELEV}, N, M)$, are no longer read: \code{generate_tables.sh} makes them again per particle from
+the single-particle tables, in a few seconds), single-particle tables on
 $(T_c, \text{ELEV}, F_w, D)$. Variables: \code{sighh}, \code{sigvv}, \code{REdeltaco}, \code{IMdeltaco},
 \code{zhh}, \code{zdr}, \code{kdp}, \code{rhohv}, \code{Ah}, \code{Av} (T-matrix), the same with the suffix
 \code{R} (Rayleigh), \code{RR} (rain rate) and \code{Mfrac} (fraction of the content inside the diameter range of

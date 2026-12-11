@@ -7,7 +7,6 @@ import os
 import epygram
 import pandas as pd
 from pathlib import Path
-from numpy import ndarray
 from typing import Sequence
 from netCDF4 import Dataset
 from pandas import Timestamp
@@ -62,34 +61,6 @@ def get_lat_lon_from_subdomain(domain:Sequence[float])-> tuple[float,float,float
     return lon_min, lon_max, lat_min, lat_max
 
 
-
-def Fw_or_Nc(momentsDict:dict[str,int],
-             hydrometeor:str,
-             concentration:ndarray,
-             Fw:ndarray,
-             micro:str,
-             ):
-    """ Select the right column in the lookup table depending of the number of moment for the hydrometeor.
-    TODO : change the reading of the table so that the parameters are kept the same !
-
-    * pristine ice (treated as 2-moment => the concentration can vary in MesoNH and is registered)
-    * rainwater : 2-moment for all LIMA versions / 1-moment for ICE3
-    * all other species (graupel / snow / wet graupel / wet snow ? )=> treated as 1-moment but can have a variable wet fraction
-    => 3d parameter = Fw
-    """
-    # 2-moment species, and pristine ice whatever its number of moments: the tables of ice are computed as a
-    # function of the concentration for all the schemes (ICE3, ICJW, LIMA, LIMC), see read/lookup_tables.py.
-    # (Before Nov. 2026 only 'ICE3' and a misspelled 'IJW' used the concentration for 1-moment ice: ICJW and
-    # LIMC ice were interpolated with Fw on the concentration axis.)
-    if momentsDict[hydrometeor] == 2 or hydrometeor == 'ii':
-        col_name = 'Nc'
-        field_temp = concentration
-    else:
-        col_name = "Fw"
-        field_temp = Fw
-    return field_temp, col_name
-        
-        
 
 def define_output_path(out_dir_path:str,
                        model:str,

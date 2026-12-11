@@ -154,7 +154,7 @@ def test_coefficients_of_m_and_n_are_n_times_those_of_one_particle(tmp_path, typ
     for N in (0.05, 3e2, 1e7):
         direct = ti.Integrator(str(tmp_path / "diff.nc"), typeh, "LIMA", "2M")
         direct.M = it.M[j:j + 1] * N
-        direct.P3 = np.full(direct.nFw, N)
+        direct.conc = np.full(direct.nFw, N)
         res = direct.integrate_block([0])
         for v in ("sighh", "sigvv", "kdp", "Ah", "REdeltaco", "RR"):
             np.testing.assert_allclose(res[v][..., 0], N * one[v][..., j], rtol=1e-10, err_msg=v)
