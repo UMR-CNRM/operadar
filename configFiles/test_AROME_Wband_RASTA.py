@@ -18,8 +18,12 @@
  *       python plot_cross_section.py ../operadarFiles/AROME/RASTA/dpolvar_Arome_ICE3_Wband_20250831_1800.nc \
  *              --track tracks/RASTA_example_track.csv --vars Zh Zh_att Ah --contents \
  *              --bounds Zh -35 25 5 --bounds Zh_att -35 25 5 --bounds Ah 0 10 1
- *   operadar uses one radar altitude: for a real flight, run each level leg with its altitude (radar_altitude)
- *   and the subdomain of the leg; the plot warns if the track altitude differs from radar_altitude.
+ *   IMPORTANT - comparison with observations, leg by leg: operadar uses one radar altitude per run (Zh_att,
+ *   sensitivity threshold Zmin(r) and nadir/zenith geometry all depend on it). Compare with RASTA flight leg by
+ *   flight leg: for each leg, one run with radar_altitude = actual altitude of the aircraft on that leg and
+ *   subDomain = the area of the leg, then take the simulated columns along the track of that leg (time, model
+ *   output closest to the leg). Do not compare a whole flight (climbs, descents, several levels) with one run.
+ *   plot_cross_section.py warns if the track altitude differs from radar_altitude.
 """
 
 # ----- INPUT file path (path to folder containing the files), e.g. "./modelFiles/AROME/" or "./modelFiles/MesoNH/"
@@ -110,7 +114,7 @@ scattering_method = "Tmatrix"
 # Zh, Zdr, Kdp consistent with that geometry (with cnst_angle = 0, Zdr and Kdp are those of a horizontal beam).
 
 compute_attenuation = True
-radar_altitude = 7000.   # flight altitude (m above sea level), see the track file
+radar_altitude = 7000.   # altitude of the synthetic track; real flight: actual altitude of each leg
 
 
 # ----- Radar sensitivity : Zh, Zdr, Kdp and Rhohv are set to NaN where Zh is below the minimum detectable

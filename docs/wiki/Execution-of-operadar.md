@@ -14,6 +14,7 @@ Ready-to-use examples are provided in `./configFiles/`:
 | `test_AROME_Wband_RASTA.py` | AROME `.fa`, subdomain over the north-east of France | W band, airborne cloud radar at 7 km looking down and up (RASTA-like, -35 dBZ at 1 km), attenuation from the aircraft (`Zh_att`); example flight track `plot_tools/tracks/RASTA_example_track.csv` |
 | `test_AROME_Wband_EarthCARE.py` | AROME `.fa`, subdomain over the centre-east of France | W band, spaceborne cloud radar looking down from 393 km (EarthCARE-like): attenuation from the model top (`Zh_att`), sensitivity about -35 dBZ |
 | `test_MesoNH_Cband.py` | MesoNH `.nc`, subdomain around a cyclone near La Réunion | C band, horizontal beam at each grid point |
+| `test_MesoNH_LIMA2M_Wband_RASTA.py` | MesoNH `.nc` of a LIMA run with 2-moment snow and graupel (no file distributed) | W band, airborne cloud radar looking down and up (RASTA-like), LIMA full 2-moment tables (option lima-2m of `generate_tables.sh`, see Generation of the lookup tables), attenuation from the aircraft (`Zh_att`) |
 | `test_MesoNH_profiles.py` | MesoNH time series file `.000.nc` (vertical profiles of the profilers, see below) | W band, cloud radar at the ground looking up, attenuation (`Zh_att`), comparison with the reflectivities of MesoNH |
 
 The paths in the configuration files (`./modelFiles/...`, `./operadarFiles/...`, `./tables_generator/tables/...`) are relative to the directory where operadar is launched: **run operadar from the root of the repository** (`cd $HOME/operadar`).
