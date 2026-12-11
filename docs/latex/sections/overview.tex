@@ -119,3 +119,16 @@ pristine ice, \code{ss} snow, \code{gg} graupel, \code{hh} hail, \code{wg} wet g
 \subsection{How to cite}
 If you use operadar in a published work, please cite Augros et al. (2016) and David et al. (2025), and the
 T-matrix code of Mishchenko and Travis (1994) used to compute the tables (section~\ref{sec:references}).
+In the code availability section of a paper, cite the version of operadar used, archived on Zenodo. Before the
+submission, the developers can make a release (Git tag and Zenodo DOI) that corresponds exactly to the state of the
+code used in the study. For example (Copernicus journals):
+\begin{quote}
+\emph{Code availability.} The polarimetric radar forward operator OPERADAR (version vX.Y.Z) used in this study is
+available under the CeCILL-C licence at \url{https://github.com/UMR-CNRM/operadar} and is archived on Zenodo
+(Augros and David, YYYY, \url{https://doi.org/10.5281/zenodo.NNNNNNN}). The lookup tables were computed with the
+table generator of OPERADAR (configuration David2026PhD, X and W bands), based on the T-matrix code of Mishchenko
+and Travis (1994).
+\end{quote}
+with the reference: Augros, C. and David, C.: OPERADAR: polarimetric radar forward operator for AROME and Meso-NH,
+version vX.Y.Z, Zenodo [code], \url{https://doi.org/10.5281/zenodo.NNNNNNN}, YYYY (version, year and DOI of the
+Zenodo record of the version used; lookup table configuration and bands of the study).
